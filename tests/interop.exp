@@ -1,0 +1,145 @@
+#!/usr/bin/expect -f
+#
+# interop.exp -- boot TOPS-10 on a structure t10fs has written to, and let the
+# monitor judge it.  `make interop` runs this; it is not part of `make test`,
+# because it needs a TOPS-10 image and SIMH, and neither is in this repo and
+# neither ever will be.
+#
+# This is the level-1 evidence for the writer: not "our reader agrees with our
+# writer", not even "our independent checker agrees", but the operating system
+# that owns the format reading a file it did not write.
+#
+# It expects, in $BOOTDIR:
+#   t10w.dsk    a COPY of a bootable TOPS-10 structure, already carrying a file
+#               written by `t10fs put` as [1,2]TENFS.TXT
+#   boot.cfg    a SIMH config attaching it as rp0 and booting
+#
+# TWO THINGS ABOUT DRIVING SIMH THAT COST AN AFTERNOON:
+#
+#   1. `sleep` in expect does NOT read the spawned process.  Anything the
+#      monitor printed while you slept stays in the buffer and never appears, so
+#      a script built out of sleeps looks like a machine that booted and then
+#      ignored every command.  Wait with `expect -timeout N { timeout {} }`
+#      instead, which drains as it waits.  That is what wait_quiet is.
+#
+#   2. Do not background the emulator and pipe a script into it.  A pipeline
+#      whose reader is waiting and whose writer has finished simply sits there;
+#      two of those were still running four hours later, each holding the image
+#      open.  Give it a pty -- which is what `spawn` does -- and drive it.
+#
+# DSKRAT prints to the line printer, and an unattached LPT makes it ask OPR for
+# help forever.  `ASSIGN TTY LPT` puts the report on the terminal, which is the
+# only reason this can read it.
+#
+#
+# The timeout is generous because the boot is not fast and none of it is under
+# our control: the monitor asks "Why reload:", "Date:" and "Startup option:" and
+# answers each itself only after waiting for an operator who is not there.  On a
+# loaded host that is minutes.  A tight timeout here fails as "the monitor never
+# came up", which is a confusing way to say "your machine was busy" -- and 900
+# turned out to be tight: a boot on a box already running one other emulator sat
+# in that dialogue for a quarter of an hour.
+#
+set timeout 2400
+
+#
+# A TIMEOUT MUST TAKE THE EMULATOR WITH IT.
+#
+# expect traps SIGTERM, so a wrapper's cap does not kill it by default -- and
+# even when it does, the SPAWNED emulator is a grandchild that nothing signalled
+# and that is reparented to init, still running.  One such orphan sat at 95% of
+# a core for two and a half days here and quietly stretched every later boot
+# from seven minutes to twenty-five, which was misdiagnosed as "a busy host".
+#
+# So this handles its own end of the bargain: on SIGTERM, kill the spawn first,
+# then leave.  tests/with-timeout.sh provides the cap; this makes the cap clean.
+#
+trap {
+	catch {exec kill -9 [exp_pid]}
+	puts "\n### interop: terminated by SIGTERM -- the emulator went with it"
+	exit 124
+} SIGTERM
+
+fconfigure stdout -buffering line
+cd $env(BOOTDIR)
+
+proc wait_quiet {n} { expect -timeout $n { timeout {} } }
+
+spawn /usr/bin/pdp10 boot.cfg
+
+expect {
+    "BOOT>"  { send "\r" }
+    timeout  { puts "\n### FAILED: never reached BOOT>"; exit 1 }
+}
+#
+# Answer the startup dialogue rather than waiting it out.  The monitor asks three
+# questions of an operator who is not there and answers each itself after a real-
+# time wait, and that wait is where runs go to die -- on a loaded host it has
+# stretched past a quarter of an hour.  Typing the answers takes seconds.  One
+# expect with exp_continue because "Why reload:" comes back: a bare OTHER earns
+# "% OTHER requires a comment" and the same question again.
+#
+expect {
+    "Why reload:"     { send "OTHER t10fs interop\r"; exp_continue }
+    "Date:"           { send "\r"; exp_continue }
+    "Time:"           { send "\r"; exp_continue }
+    "Startup option:" { send "GO\r"; exp_continue }
+    "CTY system"      { }
+    timeout           { puts "\n### FAILED: the monitor never came up"; exit 1 }
+}
+wait_quiet 8
+#
+# The CTY may be sitting in OPR rather than at monitor level -- whether it is
+# depends on how far GALAXY got before it fell over, which varies.  EXIT leaves
+# OPR; at monitor level it is an unknown command and harmless.
+#
+send "EXIT\r"
+wait_quiet 5
+send "\r"
+wait_quiet 3
+send "LOGIN 1,2\r"
+wait_quiet 12
+send "\r"
+wait_quiet 6
+
+puts "\n===== the monitor READS a file t10fs wrote ====="
+send "TYPE TENFS.TXT\r"
+wait_quiet 15
+
+puts "\n===== ...and LISTS it ====="
+send "DIRECT TENFS.TXT\r"
+wait_quiet 12
+
+puts "\n===== ...and COPIES it, which means walking our RIB and pointers ====="
+send "COPY TENFS2.TXT=TENFS.TXT\r"
+wait_quiet 20
+send "DIRECT TENFS*.TXT\r"
+wait_quiet 12
+
+puts "\n===== ...and a file it has to follow a RIB CHAIN to read ====="
+send "DIRECT CHAIN.TXT\r"
+wait_quiet 15
+#
+# COPY is the one that matters.  To make it the monitor has to read RIBFIR, walk
+# ninety retrieval pointers across two RIBs, follow RIBXRA from the first to the
+# second -- decoding it as a unit and a CLUSTER, which is the thing a reader gets
+# wrong -- accept every checksum, and read 888 data blocks.
+#
+send "COPY CHAIN2.TXT=CHAIN.TXT\r"
+wait_quiet 120
+send "DIRECT CHAIN*.TXT\r"
+wait_quiet 15
+
+puts "\n===== ...and a DIRECTORY we created, with a file in it ====="
+send "DIRECT \[27,100\]\r"
+wait_quiet 15
+
+puts "\n===== DSKRAT: TOPS-10's own checker, on a structure we changed ====="
+send "ASSIGN TTY LPT\r"
+wait_quiet 6
+send "ASSIGN DSKB STR\r"
+wait_quiet 6
+send "R DSKRAT\r"
+wait_quiet 240
+
+puts "\n### interop run finished"

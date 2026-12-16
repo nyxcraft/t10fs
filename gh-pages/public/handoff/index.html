@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Handoff | t10fs</title>
+  <meta name="description" content="For whoever picks this up next — including me, later, having forgotten all of it.">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="site-doc">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="page-shell">
+    <header class="site-header site-header--compact">
+      <a class="brand" href="../index.html">
+        <img class="brand__icon" src="../assets/logo-t10fs.svg" alt="" aria-hidden="true">
+        <span class="brand__name">t10fs</span><span class="brand__badge">all 8 phases done</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary">
+        <a href="../overview/index.html">Overview</a>
+        <a href="../design/index.html">Design</a>
+        <a href="../roadmap/index.html">Roadmap</a>
+        <a href="https://github.com/nyxcraft/t10fs">GitHub</a>
+      </nav>
+    </header>
+
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="../index.html">Home</a>
+      <span class="breadcrumbs__sep" aria-hidden="true">›</span>
+      <span aria-current="page">Handoff</span>
+    </nav>
+
+    <!-- Simple full-width page (no left rail, no section viewer) -- used for the long
+         reference pages that read as one continuous document. -->
+    <main id="main-content" class="page-main" tabindex="-1">
+      <article class="docs-article">
+        <header class="docs-article__header">
+          <p class="eyebrow">Documentation</p>
+          <h1>Handoff</h1>
+          <p class="docs-article__summary">For whoever picks this up next — including me, later, having forgotten all of it.</p>
+        </header>
+        <div class="prose">
+<p>For whoever picks this up next — including me, later, having forgotten all of it.</p>
+<h2 id="what-this-is-in-one-paragraph">What this is, in one paragraph</h2>
+<p><code>t10fs</code> reads and writes the TOPS-10 disk file structure on a modern host. It is
+built to <a href="../plan/index.html">PLAN.md</a>, which was written before any code. Two layers
+exist: the 36-bit word layer, proven byte-for-byte against three real
+structures, and a structure layer above it that lists directories, extracts
+files, writes them back, checks the result with code that shares nothing with
+the reader, and creates a structure from nothing that TOPS-10 boots.</p>
+<p>The thing to understand about the shape of the repo is the ORDER it was built in.
+For two phases there was no <code>t10fs.h</code> at all — not a draft — because the field
+offsets had not been found in a source yet, and a plausible header written from
+recollection is worse than none. The header exists now because
+<a href="../sources/index.html"><code>COMMOD.MAC</code></a> was found and read, and every constant in it
+names the monitor symbol it came from.</p>
+<h2 id="read-in-this-order">Read in this order</h2>
+<ol>
+<li><a href="../plan/index.html">PLAN.md</a> — the plan, written first, unedited since.</li>
+<li><a href="../design/index.html">docs/design.md</a> — the layers and the seven invariants.</li>
+<li><a href="../word-packing/index.html">docs/word-packing.md</a> — why the bottom layer is not a
+byte-order codec. Short, and everything else rests on it.</li>
+<li><a href="../sources/index.html">docs/sources.md</a> — where every constant comes from, what has
+been checked against a real structure, and the TOPS-20 tape that looks like
+the answer and is not. <strong>Read this before touching <code>src/t10fs.h</code>.</strong></li>
+<li><a href="../filesystem/index.html">docs/filesystem.md</a> — THE FORMAT, assembled: the word
+layer, clusters and units, HOM, SAT, RIBs and pointers, directories, the four
+addressing schemes, and a gap register. Read this before writing anything that
+touches the structure.</li>
+<li><a href="../on-disk-format/index.html">docs/on-disk-format.md</a> — measured, observed, sourced.</li>
+<li><a href="../validation/index.html">docs/validation.md</a> — what has actually been established.</li>
+<li><code>src/t10pack.h</code> then <code>src/t10pack.c</code> — 200 lines, and the whole foundation.</li>
+<li><code>src/t10fs.h</code> then <code>src/structure.h</code> — the layout, then what reads it.</li>
+</ol>
+<h2 id="the-shape-of-the-tree">The shape of the tree</h2>
+<pre><code>src/t10pack.[ch]   36-bit words &lt;-&gt; bytes.  Pluggable.  Knows nothing about TOPS-10.
+src/t10text.[ch]   words &lt;-&gt; SIXBIT / 7-bit ASCII.  Deliberately NOT in t10pack.
+src/image.[ch]     the only code that touches a file descriptor.  Blocks of words.
+src/t10fs.h        the ON-DISK LAYOUT.  Every constant transcribed from the
+                   monitor source, in octal, with its symbol named.  No structs.
+src/structure.[ch] HOM, RIB chain, retrieval pointers, directories, SAT.  Read
+                   only.  One definition of the pointer walk; everything uses it.
+src/util.[ch]      argument parsing: packings, counts, word values, PPNs, ranges.
+src/cmds.h         one prototype per subcommand.
+src/t10fs.c        the only main().  Dispatch, nothing else.
+src/cmd_dump.c     dump, info
+src/cmd_pack.c     packings, repack
+src/cmd_word.c     sixbit, poke
+src/cmd_fs.c       ls, cat, get, free
+src/fsutil.h       the naming and unit-opening helpers cmd_fs.c and
+                   cmd_manifest.c share.  cmd_check.c must NOT use it.
+src/cmd_manifest.c manifest, verify.  The checksum is over WORDS, not bytes.
+src/write.c        THE ONE MUTATION PATH.  Every store to a structure is here;
+                   grep t10_image_write_block and the callers are all in it.
+src/cmd_write.c    put, del, cksum.  Front ends only -- they assemble nothing.
+src/cmd_file.c     cp, mv.  cp makes a NEW file through write.c; mv moves no
+                   data at all -- a rename is an edit of four words.
+src/cmd_mkfs.c     mkfs.  Creates a STRUCTURE, so it cannot go through write.c
+                   -- there is nothing to mutate until it has finished.  The
+                   only judge of it is cmd_check.c, which shares nothing.
+src/cmd_shell.c    shell.  Read-only unless -w.  Calls write.c like the rest.
+src/tape.c         SIMH .tap record framing.  The container: it knows a tape
+                   is a sequence of records and nothing about what is in one.
+src/cmd_tape.c     tape.  The container command, over tape.c.
+src/backup.h       the BACKUP save set format, transcribed from BACKRS.MAC --
+                   which is ON the reference disk, in [10,7,BACKUP].
+src/cmd_saveset.c  saveset.  The archive layer over tape.c -- reading.
+src/cmd_save.c     save.  Writing one.  NOT a structure mutation: the disk is
+                   opened read-only and the output is a new host file, so
+                   write.c is uninvolved and should stay so.
+src/cmd_check.c    check.  Does NOT include structure.h and must never start:
+                   its value is that it can DISAGREE with the reader.
+tests/run.sh       457 checks.  sh + coreutils.  Builds every fixture it uses --
+                   including a whole TOPS-10 structure, assembled with `poke`.
+tests/mutants.sh   breaks the code 154 ways; each must kill a specific named check.
+tests/interop.exp  drives SIMH for `make interop`.  Read its header before
+                   editing it: `sleep` in expect does NOT drain the spawned
+                   process, and a backgrounded emulator fed from a pipe stalls.
+tests/with-timeout.sh  the HARD cap every expect run goes under.  Read it
+                   before writing another one -- see below.
+tests/lint-expect.sh   `make lint-expect`.  Refuses an unescaped [ in a Tcl
+                   string, because `puts &quot;... [1,5] ...&quot;` runs `1,5` as a
+                   command and is not a syntax error.  Two runs died on that.
+tests/fuzz.py      optional corruption fuzzer, four surfaces.  Not in CI.  The
+                   one that finds things is `fields`: one named metadata word,
+                   one edge value.  Both real bugs it has found came from that.
+</code></pre>
+<p>There is no <code>device.c</code> and no geometry table. Reading needs only &quot;how many
+blocks&quot;, which is the file size. Geometry is needed to <em>create</em> a structure, and
+when it arrives it belongs in its own module with a citation per constant.</p>
+<h2 id="things-not-to-do">Things not to do</h2>
+<p>Every one of these has already cost somebody a day, here or in <code>s5fs</code>.</p>
+<p><strong>Do not write <code>t10fs.h</code> from <code>PLAN.md</code> or from
+<a href="../on-disk-format/index.html">on-disk-format.md</a>.</strong> Neither is a specification. Write
+it from <a href="../sources/index.html">sources.md</a>, which names the tape, the file and the
+monitor version for every field — and cite one per constant, transcribing rather
+than reconstructing.</p>
+<p><strong>Check the saveset label of any tape before trusting a file on it.</strong> The first
+monitor source a search returns for &quot;TOPS-10 HOME block&quot; is <code>BOOT.MAC</code> on tape
+<code>BB-Y393M-SM</code>, and it is <strong>TOPS-20</strong> — the tape label says <em>&quot;T20 V4.1 MONITOR
+SRC&quot;</em> and its neighbours are <code>GTJFN.MAC</code> and <code>JSYSA.MAC</code>. It half-matches the
+TOPS-10 artifact, which is what makes it dangerous: build on it and the structure
+name decodes as zero. See <a href="../sources/index.html">sources §4</a>.</p>
+<p><strong>Word 127 of the HOM block is <code>BLKSLF</code>, the self-identifying block number — but
+a copy of a block keeps the original's value.</strong> That is why two of the four
+HOM-like blocks on the reference image carry 1 rather than their own address. A
+reader that treats a mismatch as corruption will reject valid copies. This one
+was recorded as an unexplained observation before the source was found, and the
+source confirmed it; see <a href="../on-disk-format/index.html">on-disk-format §2.2</a>.</p>
+<p><strong>A <code>timeout</code> on an expect script guarantees nothing on its own, and two
+separate things are why.</strong> One of these ran for FORTY-ONE HOURS under a
+<code>timeout 420</code>, and the emulator it had spawned sat at 95% of a core for two and
+a half days -- long enough to stretch every later boot in this project from
+seven minutes to twenty-five, which was written off at the time as &quot;a busy
+host&quot;.</p>
+<ul>
+<li><strong>expect traps SIGTERM.</strong> Plain <code>timeout N</code> sends TERM and then waits forever
+for a process that has declined to die. Only <code>timeout -k</code>, which follows up
+with SIGKILL, caps anything. <code>tests/with-timeout.sh</code> is the one place that
+knows this; use it rather than calling <code>expect</code> directly.</li>
+<li><strong>Killing expect does not kill the emulator.</strong> The spawn is a GRANDCHILD, and
+<code>timeout</code> signals its direct child only, so a killed expect leaves SIMH
+reparented to init and still running. Each <code>.exp</code> therefore traps SIGTERM and
+kills its own spawn before exiting. Both halves are needed; either alone
+leaves something behind.</li>
+</ul>
+<p>Tested by capping a real boot at 40 seconds and confirming that neither the
+emulator nor expect survived it.</p>
+<p><strong>Do not spot a unit-change retrieval pointer by testing <code>RIPNUB</code>.</strong> That bit
+overlaps the checksum field, so it matches ordinary pointers too — a real file's
+only data pointer was skipped exactly this way. The discriminator is a zero
+cluster COUNT; <code>RIPNUB</code> exists only to keep the word non-zero so it is not
+mistaken for the end of the list, which is what its comment in the source says.</p>
+<p><strong>A block number is never just a number.</strong> A TOPS-10 structure names a block four
+ways -- a cluster within a unit, a compressed file pointer, a packed unit+cluster
+in <code>RIBXRA</code>, and a plain block on unit 0 -- each with its own conversion in
+<code>structure.c</code>. Pass a <code>t10_loc</code>, not a <code>uint64_t</code>. Every confusion between them
+is correct by accident on a single-unit structure.</p>
+<p><strong>On addressing, <code>COMMOD.MAC</code>'s comments are not what shipped.</strong> They describe a
+structure-wide block number and a cumulative per-unit address table; <code>CFP2BK</code>,
+<code>GTSRB</code> and <code>FILIO</code> do neither. Take addressing from the code. Believing the
+comments here cost this project a wrong <code>RIBXRA</code> decode and an unnecessary
+refusal of mixed unit sizes -- in opposite directions, which is what makes it
+worth saying twice.</p>
+<p><strong>The retrieval pointer checksum is FILIO.MAC's CHKST1</strong>, a folded checksum
+whose width is the size field of the structure's own HOMCKP, computed over the
+first DATA word a pointer covers -- not the first word of its first block, since
+a file's allocation includes its RIBs and the first pointer's group starts with
+one.  A stored zero means &quot;not computed yet&quot; (REFSTR's CHECK0) and cannot be
+told from a real zero, so nothing may report it.  Verified 666/666 on the
+reference pack with the 160 RIPABC files excluded.  <code>t10fs cksum</code> exposes it.</p>
+<p><strong>THREE FIELDS DECIDE WHETHER TOPS-10 WILL MOUNT A STRUCTURE</strong>, and a structure
+missing all three is still perfectly readable here and still checks clean.  Each
+was found by the monitor refusing:</p>
+<p>HOMVSY  must read <code>TOPS-10</code>, or CHKVSY calls it a foreign pack and takes the
+unit offline.  Twelve characters as FOUR SEVEN-BIT BYTES PER WORD at
+VOLPTT's positions -- bits 11-17, 3-9, 29-35, 21-27.  Not SIXBIT, not
+the five-per-word ASCII everything else uses.  Decoding a real pack
+with the obvious layout gives rubbish.
+HOMSRC  must be -1.  It is the position in the SYS search list, &quot;0...N&quot;, and
+ZERO IS A POSITION -- a new structure leaving it zero claims first
+place beside the system disk and the boot prints search list errors.
+BAT     blocks, one past each HOM block (2 and 11), or &quot;both BAT blocks are
+bad&quot; and the boot stops to ask about initializing them.</p>
+<p><strong>MXSADA IS 118 WORDS, NOT 128.</strong>  The SAT blocks a unit needs is
+<code>nclusters / (MXSADA * 36) + 1</code> from ONCMOD's GETSPU, so the answer changes at
+4248 clusters and not at 4608.  Most unit sizes give the same answer either way,
+which is why a mutant swapping the two survived until the test used a size
+BETWEEN the thresholds.  If you touch mkfs geometry, test on 4300 clusters.</p>
+<p><strong>WRITE EVERY BLOCK BETWEEN THE TWO RIBS, not just the ones the data fills.</strong>
+Allocation is by cluster, so a one-block file on a ten-block-cluster pack owns
+eight blocks it never fills.  This reader cannot see them -- it stops at RIBSIZ
+-- and neither can the checker.  TOPS-10 can: a directory whose spare blocks
+were left alone listed correctly and was then followed by a screen of
+&quot;%WLDLKE RIB or directory read error&quot;, the monitor reading old account strings
+as file names.</p>
+<p><strong>The suite tests TWO cluster geometries now, and the second one exists because
+of that bug.</strong>  mkstr builds a one-block-cluster structure, where an allocation
+is exactly the blocks needed and a spare block CANNOT exist -- a blind spot
+shaped exactly like the bug.  mkstrc builds a two-block-cluster one.  Anything
+about allocation should be tested on both.</p>
+<p><strong>RIBUNI is left zero unless <code>put -S</code> is given, and the suite asserts both
+ways.</strong>  It is TWO fields -- RH the APR serial of the processor that wrote the
+file, LH a bitmask of the drives that wrote it -- and there is no honest default
+for either, because a pack can move to another machine.  See the <code>RIBUNI</code> passage
+further down for what the monitor does with a mismatch; earlier text here
+described the whole word as &quot;an APR serial&quot; and was wrong about that.</p>
+<p><strong>RIBEST used to be on that list and should not have been.</strong>  It is the length
+in blocks, and the argument for leaving it zero -- that nothing here guessed a
+size, so claiming an estimate would be inventing one -- was honest and wrong:
+the MONITOR READS IT.  The lesson is worth more than the field: &quot;this project
+has no honest value for X&quot; is a claim about us, and says nothing about whether
+the other end needs X.  Check what reads a field before deciding silence is
+truthful.</p>
+<p><strong>The high three bits of a file's date are stored TWICE</strong>, once inside the
+15-bit value in RIBEXT's right half and again at bits 18-20 of the same word.
+That looks like a transcription mistake until you decode a real RIB and find
+them duplicated there too; RIBSET stores them twice, so this does.</p>
+<p><strong>RIBPRV's time field is ELEVEN bits, not twelve.</strong>  COMMOD gives the word as
+0-8 access, 9-12 mode, 13-23 creation time, 24-35 date -- and RIBSET's
+<code>LSH T1,^D12</code> lands minutes at 13-23 only because minutes never reach 2048.  A
+twelve-bit mask would reach into the mode field.</p>
+<p><strong>A$FHLN in a written O$FILE block must be ZERO, not the true header length.</strong>
+BACKRS.MAC's restore does <code>CAIGE T1,LN$AFH</code> (36 octal = 30) and treats anything
+smaller as &quot;old format, skip the attributes&quot;.  A new-format O$FILE is 200 OCTAL
+words; the block written here is 31.  Claiming the new format with an old-format
+block asks BACKUP to read attributes that are not there.  The sample tape writes
+zero.  This was found ONLY by comparing our record with BACKUP's word for word.</p>
+<p><strong>A BACKUP tape's G$CHK is usually zero, and that is not a gap.</strong>  Every record
+of the sample tape carries GF$NCH, &quot;no checksum was computed&quot; -- so the zero is
+the format telling you there is nothing to check.  Do not &quot;fix&quot; a reader that
+reports no checksum problems on it.</p>
+<p><strong>Two checksum mutants survived a test that only proved a WRONG checksum is
+caught.</strong>  Any broken arithmetic catches a wrong one; only the right arithmetic
+reproduces a right one.  The suite now carries a record whose checksum was
+computed by hand from the listing.  The same trap applies to any checksum.</p>
+<p><strong>A rename must change BOTH RIBs.</strong>  The redundant copy is recognised by
+matching the primary's name, extension and PPN, so renaming only the primary
+makes the copy stop being recognised and start being read as DATA -- the symptom
+appears in the file's contents, nowhere near the rename.</p>
+<p><strong>A UFD is written with SLACK, and that is how a file gets into an empty one.</strong>
+An empty UFD on the reference pack has RIBSIZ 0 and ten blocks.  The writer takes
+an entry slot out of the directory's own blocks and moves RIBSIZ in both RIBs.
+When the slack runs out it GROWS the directory by one cluster -- see the next
+entry, which is where the trap is.</p>
+<p><strong>GROWING A DIRECTORY MUST NOT ASSUME WHERE THE REDUNDANT RIB IS.</strong>  <code>write.c</code>
+puts the copy at the END of a file's allocation, which is what leaves a
+directory's slack contiguous, so growing means writing the copy at the new end
+and ZEROING the block it left -- a block that still looks like one of the file's
+RIBs goes on being excluded from the file's data, and an unused entry slot has to
+be zero anyway.  All of that is right for a directory <code>write.c</code> laid out and
+WRONG for the other two legal conventions: the monitor puts the copy immediately
+after the last data block, and <code>REFSTR</code> puts it in a trailing cluster.  Run
+against a directory whose last block held ENTRIES, the first version of this
+zeroed them.  So the move is conditional -- the same name/extension/PPN test a
+reader uses, and never the primary -- and where there is no copy at the end the
+new cluster is simply more directory.  The suite's <code>[1,10]</code> fixture is exactly
+that shape and is what caught it; do not &quot;simplify&quot; the condition away.</p>
+<p><strong>A METADATA WORD OFF THE DISK THAT SIZES AN ALLOCATION IS A HOLE, and the
+fuzzer finds those at depth rather than at the default 100 iterations.</strong>  Two came
+out of this session at 400 and 800 iterations, both PRE-EXISTING and both the same
+shape -- a HOM-block word multiplied or handed to <code>calloc</code>:</p>
+<ul>
+<li>HOMBSC x HOMSCU sized <code>check</code>'s byte-per-block map.  0x99120007e0 blocks is a
+657 GB allocation and an abort.  Bounded by <code>CK_MAXBLOCKS</code>, far above any real
+drive, because a structure <code>mkfs</code> made on an oversized image must still check.</li>
+<li>HOMSPU sized the writer's per-SAT-block array.  64,432,901,903 SAT blocks on a
+64-block unit came back as &quot;out of memory&quot; -- true of the allocator and the
+wrong thing to say about the disk.  Bounded by the structure's OWN invariant:
+a SAT block is a block, so a unit cannot hold more of them than it has blocks.</li>
+</ul>
+<p>Neither is about reading past the end of something, which is what the earlier
+<code>wps &gt; wpb</code> guard was; these ask for the memory.  <strong>When adding a field, ask
+whether anything multiplies it or allocates by it</strong>, and run <code>make fuzz ITERS=1000</code> rather than the default before believing there is nothing there.  Both
+bounds exist twice on purpose -- <code>cmd_check.c</code> shares no code with the reader --
+and each copy has its own mutant.</p>
+<p><strong>DO NOT EDIT A SHELL SCRIPT WHILE IT IS RUNNING.</strong>  <code>sh</code> reads a script
+incrementally and keeps a byte offset, so changing the length of anything the
+interpreter has already passed moves everything after it and the shell resumes
+mid-token.  Done here TWICE in one session: to <code>tests/prove.sh</code> during a boot,
+which survived; and to <code>tests/mutants.sh</code> during a run, which died at
+<code>Syntax error: word unexpected</code> two thirds of the way through an hour-long pass.
+The second time was after writing this paragraph.  A long run in the background is
+a LOCK on its script -- the fix for a wrong line in it is to let the run finish, or
+kill it, and neither is to edit under it.</p>
+<p><strong>A NAME TOPS-10 CANNOT HOLD IS TRUNCATED BY DEC AND REFUSED BY US.</strong>  <code>COPY [1,5]DECGREW.TXT=...</code> produced <code>DECGRE.TXT</code>: SIXBIT is six characters and DEC's
+own software silently drops the seventh.  <code>t10fs</code> refuses such a name instead,
+which is the rule <a href="../design/index.html">design</a> states and the reason for it -- silent
+truncation in <code>s5fs</code> produced duplicate directory entries on an image its own
+checker called clean.  Worth knowing that the truncation is DEC's behaviour and
+not a bug in the harness; the harness bug was writing a seven-character name.</p>
+<p><strong>A DIRECTORY'S RIBSIZ IS A WHOLE NUMBER OF BLOCKS.</strong>  Not two words per entry --
+that is what this writer did first, and it was legal, but it is not what DEC does.
+321 directories across the three sample packs, two monitor versions, every one a
+block multiple; and the monitor rounded one of OUR directories up when it added an
+entry of its own.  <code>dir_extend</code> and <code>mkfs</code> both follow the rule now.  The thing to
+remember when touching it: rounding EXPOSES the rest of the block as entry slots,
+so all of it must be zeroed, and a test on a fresh image cannot see that because
+those words are zero anyway.  The suite dirties a block first.</p>
+<p><strong>A grown directory is one the MONITOR has accepted, not just <code>check</code>.</strong>  <code>make prove</code> fills <code>[1,2]</code> past its slack with t10fs and leaves <code>[1,5]</code> exactly full,
+then has TOPS-10 read an entry out of the block growth added, create a file in
+the space growth left, and extend <code>[1,5]</code> ITSELF.  Both directions are asserted,
+because &quot;our writer and our checker agree&quot; is the failure mode this project keeps
+writing down.</p>
+<p><strong>Three things the writer does are invisible if you only read the file back.</strong>
+The reader is happy without the redundant RIB, without the RIB being on a super
+cluster, and without the opening unit-change pointer -- so each is asserted
+directly and has its own mutant.  If you change the writer, do not conclude from
+a passing <code>cat</code> that it is right.</p>
+<p><strong>A checksum of a PDP-10 file is over WORDS.</strong>  <code>repack</code> rewrites every byte of
+an image and not one word of it, so a byte-wise checksum fingerprints the
+container rather than the filesystem, and the same structure in two packings
+disagrees about every file.  <code>cmd_manifest.c</code> feeds each word to the CRC as five
+bytes.  This is the one place the s5fs shape does not transfer, because a Unix
+file really is bytes.</p>
+<p><strong>Two implementations of the same source share the source's silences.</strong>
+<code>t10fs check</code> re-derives the format so that a clean check is not the reader
+agreeing with itself -- and it still had the identical unbounded <code>CMCWPS</code> that
+the fuzzer found in <code>structure.c</code>, because both were transcribed faithfully from
+a routine that never states the bound. Independence catches a wrong <em>reading</em>;
+only fuzzing and sanitizers catch what the source does not say. Run <code>make fuzz</code>
+before believing a checker.</p>
+<p><strong>Only the FIRST data pointer of <code>SAT.SYS</code> covers a RIB</strong>, because the RIB is on
+unit 0. Skipping one per unit reads the wrong SAT block on every unit but the
+first, and still adds up -- it changed the free count on a real two-unit pack by
+3,615 clusters without erroring.</p>
+<p><strong>Do not read the SAT as an ordinary file.</strong> Walking <code>SAT.SYS</code>'s data blocks in
+order and taking the first <code>HOMSPU</code> of them reports zero free space, because the
+leading blocks of the RIB's own cluster are filler. It is one SAT block per
+retrieval pointer, at the first block of that pointer's cluster, skipping the
+first pointer because it covers the RIB. <code>ONCMOD.MAC</code>'s <code>NXTSAT</code> is quoted in
+<a href="../sources/index.html">sources §3</a>.</p>
+<p><strong>Do not refuse a file that is shorter than its HOM block describes.</strong> An
+emulator writes a container only as far as the highest block ever used, so unit 1
+of a real two-unit pack arrives 38,430 blocks short and every byte in it is
+readable. Every block read is bounded individually in <code>image.c</code>; a whole-image
+precondition on top of that only rejects good data. This reader had one, and a
+real artifact found it.</p>
+<p><strong>On a structure's second unit there is no MFD.</strong> <code>HOMMFD</code> names a block within
+the STRUCTURE, and on unit 1 that block lives on unit 0. Check <code>HOMLUN</code> and say
+so, rather than following the pointer into whatever is at that offset -- which
+reports &quot;block 115490 is not a RIB&quot; and explains nothing.</p>
+<p><strong>A file's allocation contains its RIBs -- ALL of them.</strong> TOPS-10 writes a
+redundant copy of every RIB, and both the primary and the copy come out of the
+file's own blocks; that is what <code>RIBALC</code>'s &quot;INCLUDING BOTH RIBS&quot; counts. Nothing
+points at the copy, so it can only be found by reading blocks and matching
+<code>RIBNAM</code>, <code>RIBEXT</code> and <code>RIBPPN</code> -- <strong>not <code>CODRIB</code> alone</strong>, because ordinary
+binary data hits <code>777777</code> at word 126 often (seven times in one 1,240-block
+file). On every sample the copy sits after the last data block, so skipping only
+the primary is right by luck; on a fragmented file it lands in the middle and
+every byte after it is wrong.</p>
+<p><strong>Two entries may share a name.</strong> <code>SUB.TXT</code> and <code>SUB.SFD</code> are different files;
+only name AND extension identify one. Looking up a sub-file directory by name
+alone finds whichever comes first in the directory.</p>
+<p><strong>A file that calls itself <code>.SFD</code> need not be one.</strong> <code>RIPDIR</code> in its RIB is what
+makes it a directory; without that check its data gets walked as name/extension
+pairs.</p>
+<p><strong>Bound a directory by its own <code>RIBSIZ</code>, not by its allocation.</strong> Reading to the
+end of what is allocated decodes stale words into entries that look real: a first
+version of this reader reported 28 PPNs where there are 16.</p>
+<p><strong>Do not lay a struct over image bytes.</strong> Not once, not &quot;just for the HOM block&quot;,
+not behind a <code>#pragma pack</code>. There is no host integer type that is a PDP-10 word,
+so every word goes through <code>get()</code>/<code>put()</code> masked to 36 bits. The suite asserts
+this is observable behaviour, not a coding convention.</p>
+<p><strong>Do not let <code>poke</code> learn what a file is.</strong> It writes words and knows nothing
+about the structure. It exists so the test suite can build its own fixtures with
+sh, and so a fuzzer can place a specific bad value at a specific word. When a
+real writer arrives it goes behind one mutation path; <code>poke</code> is not the thin end
+of that wedge.</p>
+<p><strong>Do not truncate anything, ever.</strong> Not a name, not a value, not a run of words
+that mostly fits. <code>t10_sixbit_pack</code> refuses a seven-character name;
+<code>parse_word</code> refuses a value wider than 36 bits; <code>poke</code> refuses a run that would
+fall off the end rather than writing the part that fits. In <code>s5fs</code> silent
+truncation produced two directory entries that looked distinct, were not, and the
+checker called the image clean.</p>
+<p><strong><code>t10fs check</code> must not start using <code>structure.c</code>.</strong> It re-derives the whole
+walk from <code>t10fs.h</code> on purpose. The moment it shares the reader's interpretation,
+a clean check stops being evidence and becomes the reader agreeing with itself --
+and the three reader bugs found so far were all of the kind an independent walk
+catches.</p>
+<p><strong>The MFD lists itself.</strong> <code>[1,1]</code> is the MFD, so any recursive walk needs a
+visited set or it re-enters at every level. The first run of the checker against
+a real disk reported 1,110,346 problems for exactly this reason. It is not a
+cycle in the image; it is the shape of the format.</p>
+<p><strong>The HOM blocks are inside the file system.</strong> <code>HOME.SYS</code> is the file that holds
+them. Reserving them as &quot;outside&quot; makes <code>HOME.SYS</code> look cross-linked with the
+structure itself.</p>
+<p><strong>Do not add a test without checking it can fail.</strong> Add a mutant to
+<code>tests/mutants.sh</code> that kills it. When that was first run here it immediately
+found a check passing for the wrong reason — the aliasing guard in <code>repack</code> was
+never being reached, because the clobber guard refused first. A test that has
+never failed is not evidence.</p>
+<p><strong>Do not commit anything out of a TOPS-10 image.</strong> Not a fixture, not a hexdump,
+not &quot;just this one block for a test&quot;. Every fixture is built by the suite.</p>
+<p><strong>Do not add a lossy packing to the <code>t10pack</code> table.</strong> The five-7-bit-bytes tape
+mode looks like a packing and is not one — it cannot represent an arbitrary word,
+and putting it next to lossless entries is how <code>repack</code> silently destroys data.
+It belongs with the tape front end.</p>
+<h2 id="finding-your-way-around-a-running-monitor-without-symbols">Finding your way around a running monitor, without symbols</h2>
+<p>Twice now the fastest way forward was to ask TOPS-10 a question rather than to
+reason about what it might be doing, and both times the obstacle was that a
+running monitor has no symbol table. It does not need one. <code>SYSTEM.EXE</code> is on
+the disk this project reads, and every stopcode leaves a fingerprint in it:</p>
+<pre><code>STOPCD  -&gt;  XCT [NAME:: PUSHJ P,DIE / SIXBIT /NAME/ / &lt;type&gt;,,&lt;continue&gt;]
+</code></pre>
+<p>So, entirely on the host:</p>
+<ol>
+<li><code>t10fs get</code> the monitor. It comes out as <code>le64</code> words -- 158,208 of them.</li>
+<li>Search for <code>SIXBIT</code> of the stopcode's name. <code>IBZ</code> is <code>514272000000</code>.</li>
+<li>Map that file word through the <code>.EXE</code> directory -- ten
+<code>file-page,,process-page</code> pairs at the front of the file -- to a memory
+address. That is the middle of the literal.</li>
+<li>Search again for <code>XCT</code> of the literal's first word, <code>256000...</code>. The one hit
+is the instruction that raises the stopcode.</li>
+</ol>
+<p>Then <code>break &lt;that&gt; / boot rp0</code>, and when it fires read the ACs. <code>F</code> is <strong>AC 16</strong>
+(<code>S.MAC</code>'s <code>T10SYM</code>) and holds the DDB; <code>DEVFIL</code>, <code>DEVEXT</code> and <code>DEVPPN</code> are at
+offsets 24, 25 and 26. That is how the <code>IBZ</code> fault was identified: <code>T1</code> held
+<code>000001,,000001</code> at the branch, which is <code>[1,1]</code>, which meant the monitor was
+reading a DIRECTORY, which led to <code>HOMPT1</code> in a few minutes.</p>
+<p><strong>Two practical things.</strong> SIMH's <code>examine</code> of an address reads PHYSICAL memory
+while a breakpoint matches a VIRTUAL PC, and with <code>PGON</code> set on a KS10 those are
+not the same -- so read the ACs, which are unambiguous, before trying to walk a
+pointer. And do not run the test suite while an emulator is booting: the monitor
+answers its own startup questions on a timer, and on a loaded host a boot that
+takes seven minutes takes twenty-five and looks like a hang.</p>
+<h2 id="things-to-do-first-if-you-are-continuing">Things to do first, if you are continuing</h2>
+<p>All eight phases in PLAN.md are done, and so is the BACKUP saveset reader that
+was listed after them, and so is the thing that came after that: <strong>a structure
+this creates from nothing boots TOPS-10.</strong>  <code>make bootable &amp;&amp; make boot-test</code>.
+The two claims deliberately NOT made are byte identity with a monitor-written
+file and a BACKUP restore under the emulator, and both are described exactly
+where they are refused.</p>
+<p>Byte identity with a monitor-written file is closer than the old text here
+claimed, and the remaining gap is smaller and more fixable.  Re-measured today:
+<strong>34 of 40 RIB words identical, 6 differ, and five of the six MUST</strong> -- name,
+access date, creation time, and a file at a different place with the checksum
+that follows.  <code>RIBEST</code> and <code>RIBAUT</code> are identical now; earlier text calling them
+blank was stale.</p>
+<p><code>RIBUNI</code> closed it.  &quot;An APR serial this cannot honestly produce&quot; was too
+strong: its right half is 4097 and every boot here prints <code>CTY system 4097</code>, so
+the serial is announced rather than unknown.  What was true is only that there is
+no honest DEFAULT -- a pack can move to another machine, and the monitor clears
+the word when it disagrees.  <code>put -S &lt;octal&gt;</code> is the <code>-C K</code> answer to that, and
+with it <strong>35 of 40 words are identical and all five differences MUST differ</strong>:
+name, dates, time, and a different cluster.</p>
+<p>Reading the source properly also changed WHAT is written.  <code>RIBUNI</code> is two
+fields, not one -- RH the APR serial, LH a bitmask of the drives that wrote the
+file (<code>ORINUN</code>) -- and this tree had described the whole word as &quot;an APR serial&quot;,
+once as &quot;its low fifteen bits&quot;.  Both halves go in together or not at all,
+because <code>CLSRI9</code> blanks the word when the serial disagrees.</p>
+<p>What the booted system still lacks is INSTALL content, not structure:
+<code>SYS:SYSJOB.INI</code>, <code>SYS:TTY.INI</code> and <code>OPSER.SAV</code>, which the copied <code>SYSTEM.CMD</code>
+asks to run.  <code>BOOT_FILES</code> is the knob.  A created structure also has none of
+the skeleton files <code>REFRESH</code> would make -- see the gaps list below -- and boots
+anyway.</p>
+<p>If you add to <code>BOOT_FILES</code>, know that some monitor commands are not in the
+monitor.  <code>COPY</code>, <code>TYPE</code>, <code>EXECUTE</code>, <code>COMPILE</code>, <code>LOAD</code> and <code>DEBUG</code> are
+recognised and then handed whole to <code>SYS:COMPIL</code>, so without <code>COMPIL.EXE</code> every
+one of them answers <code>?COMPIL.SAV not found</code> however many of the individual
+programs are present.  That cost a <code>make prove</code> run: <code>COPY.EXE</code> was on the pack
+and <code>COPY</code> still did not work.</p>
+<p><strong>THAT INSTRUCTION USED TO SAY &quot;do NOT spend time trying to hand a written tape
+to BACKUP under the emulator&quot;, and it was wrong.</strong>  It said MTA0: is &quot;not
+assignable&quot; because TOPS-10 allocates tape drives through the operator and OPR
+crashes at startup.  Tested:</p>
+<pre><code>.ASSIGN MTA0:
+MTA0 assigned
+.ASSIGN MTA:
+MTA1 assigned
+</code></pre>
+<p>on a pack carrying no GALAXY at all.  Tape allocation never depended on OPR.
+Somebody saw OPR crash and a tape fail in the same session and joined them, and
+the inference sat here as a prohibition -- which is the shape of every stale
+limitation found in this project: a correct observation wrapped in a wrong
+explanation, and the explanation is what got written down.</p>
+<p>DO run it.  It found things the word-for-word record comparison could not, and
+what it found is in <a href="../validation/index.html">validation</a>.  In short: BACKUP reads our
+save set, lists both files by name, and restores a SINGLE-RECORD file's contents
+exactly.</p>
+<p><strong>RUN THE CONTROL BEFORE BELIEVING ANY OF ITS OUTPUT.</strong>  BACKUP here mis-prints
+and mis-restores ITS OWN TAPES: <code>PRINT</code> on a DEC-written save set reports
+<code>[0,0]</code>, <code>&lt;777&gt;</code>, garbage dates, &quot;Unknown monitor&quot; and 100 <code>%BKPIBL</code> errors, and
+RESTORE truncates DEC's 548-word file to 2 blocks and its 935-word file to 4.
+So <code>PRINT</code> output and multi-record restore fidelity are NOT usable evidence about
+this project's writer.  A whole diagnosis was built on them and had to be thrown
+away -- see validation.md, which records what each control took back.</p>
+<p>AND THEN THE SOURCE SETTLED IT.  <code>BACKRS.MAC</code> has two fields that decide
+whether a multi-record save set restores at all, and neither works without the
+other: <code>NORMAL</code> clamps a new file's FIRST record to 400 octal = 256 data words
+and discards the rest, and <code>CNTFIL</code> places every later record's data from
+<code>F$RDW</code>, the relative data word -- zero means block 1, so unwritten it puts
+every record on the same block.</p>
+<p><code>F$RDW</code> was dismissed once because it is zero on a DEC-written tape.  That was
+backwards: it is zero there, and DEC's tape is precisely what does not restore.
+With both written, DEC's BACKUP restores a 2048-word file this wrote to 16
+blocks, BYTE-IDENTICAL to the original -- better than it manages with its own
+tape.</p>
+<p>AND %BKPSCE Size copy error WAS OURS TOO, though it appears on a DEC tape and was
+written off for that reason.  A$LENG is in BYTES, and A$MODE decides whether that
+means five 7-bit bytes to the word: this wrote WORDS with A$MODE zero, which is
+.IOASC, so BACKUP divided by five and expected a fifth of the file.  BACKUP's own
+writer fills A$MODE, A$BSIZ, A$LENG, A$ALLS and A$PROT from the RIB and IS the
+specification -- see BK_IOASL in backup.h, which quotes it.</p>
+<p>With all of them right the restore is SILENT: no warnings, 2 and 16 blocks as
+they should be, both files byte-identical.</p>
+<p><strong>bk.tap WAS WRITTEN BY back10</strong>, Johnny Eriksson's host-side TOPS-10 BACKUP
+utility, from https://www.pdc.kth.se/~bygg/tops/back10.tar .  Its O_SYSNAME block
+type, its five-ASCII-characters-per-word text encoding, and the fact that it fills
+the system name from <code>uname()</code>'s NODENAME all match -- so the <code>LINUX</code> in that
+field is a HOSTNAME, not an operating system.  It is a host program's output, not
+a DEC artifact, and a whole line of reasoning here rested on it being &quot;what BACKUP
+produces&quot;.</p>
+<p>back10 is worth keeping in mind for a better reason: it INDEPENDENTLY AGREES with
+what this project derived from DEC's source -- <code>pos[A_ALLS] = blockcount() * 128</code>,
+<code>bckhdr[F_RDW] = dataoffset</code>, and 0400 as the first record's limit.  A third
+implementation reaching the same three conclusions is the corroboration bk.tap
+itself could never be.</p>
+<p>The transcripts in the image directory say the same thing.  <code>bktest_transcript</code>
+has BACKUP answering <code>?BKPCOM Can't OPEN mag tape</code> to every command, and
+<code>tapeprobe_transcript</code> has <code>ASSIGN MTA0:</code> returning <code>?Device not assignable</code>
+because <code>Device is controlled by the MDA device</code> -- GALAXY's tape allocator held
+the drives.  NO TAPE WAS EVER WRITTEN BY BACKUP IN THAT EMULATOR.</p>
+<p>That also rehabilitates the old refusal this file used to carry.  &quot;TOPS-10
+allocates tape drives through the operator&quot; is TRUE when GALAXY is running -- MDA
+takes the drives and ASSIGN is refused.  Tapes assign on the packs <code>make bootable</code> builds because those carry no GALAXY at all.  The claim was
+configuration-dependent, not wrong, and the configuration is what changed.</p>
+<p>Read in INTERCHANGE mode with a save-set name -- which is how BACKUP.HLP says
+distribution tapes must be read, since they omit system-dependent data on
+purpose -- bk.tap restores with NO errors, though still truncated.  That
+truncation is a question about that artifact, not about this project.</p>
+<p><code>make interop IMAGE=...</code> is the level-1 test: it boots TOPS-10 on a structure
+this wrote to and has the monitor read, copy and DSKRAT it.  Run it after
+touching write.c.</p>
+<p><code>make prove IMAGE=...</code> is the harder one, and the one to run after touching
+write.c or mkfs: it runs DSKRAT against a structure this CREATED rather than one
+it edited, then makes the monitor allocate and write on it and runs DSKRAT
+again.  The second run is the point -- if this and TOPS-10 ever disagree about
+which clusters are free, that is where it appears, as clusters owned by two
+files.  Two boots, most of an hour.  Its one standing finding is 41 lost
+clusters, which are the reserved boot area and are explained in validation.md;
+<code>t10fs check</code> counts the same 41, so the assertion is that the two agree rather
+than that the number is zero.  Multiply-used or free clusters are the failure
+that matters and have never appeared.</p>
+<p>Phase 6 is done: <code>src/write.c</code> is the one mutation path, <code>put</code>/<code>del</code> are front
+ends over it, and every mutating flow in the suite ends <code>check</code> clean.  Keep
+cmd_check.c out of it; the moment the checker calls the writer, &quot;clean&quot; stops
+being evidence.</p>
+<p>Phase 4 is done: <code>t10fs check</code> is in <code>src/cmd_check.c</code>, and it deliberately does
+<strong>not</strong> include <code>structure.h</code> — it decodes the format a second time from
+<code>t10fs.h</code>, so that a clean check is evidence rather than the reader agreeing with
+itself. Keep it that way; the moment it calls into <code>structure.c</code> it stops being
+an oracle. It has been checked against <code>DSKRAT</code>, TOPS-10's own checker, which
+agrees with it on a clean structure and on a damaged one.</p>
+<p>If you need an artifact the samples do not have, you can make one: <code>t10fs poke</code>
+the SAT of a COPY so the free space has the shape you need, boot it under SIMH,
+and let the monitor write the file. That is how the multi-RIB case was got --
+docs/validation.md has the recipe, and <code>tests/</code> has no dependency on any of it.</p>
+<p>Before any of that, run everything once so you know the baseline is green on your
+machine:</p>
+<pre><code class="language-console">$ make CFLAGS=&quot;-std=c99 -O2 -Wall -Wextra -pedantic -Werror&quot;
+$ make test &amp;&amp; make test-san &amp;&amp; sh tests/mutants.sh
+$ make oracle IMAGE=/path/to/your/t10.dsk     # if you have one
+</code></pre>
+<h2 id="why-it-looks-like-s5fs">Why it looks like <code>s5fs</code></h2>
+<p>Because most of the value of <code>s5fs</code> is architecture and discipline, and both
+transfer: one mutation path, an independent checker, the structure/encoding
+split, self-contained fixtures, mutation testing, <code>make test-san</code>, and the CI
+shape. The <code>.clang-format</code>, the workflows, the docs-site machinery and the shape
+of the fuzzer were lifted from it directly.</p>
+<p>What did <strong>not</strong> transfer is in <a href="../design/index.html">design §out of scope</a> and
+<a href="../word-packing/index.html">word-packing</a>: the byte-order codec becomes a word packing,
+the chained free list becomes a bitmap, and the general directory tree becomes a
+two-level PPN scheme. Copying any of those three would have produced something
+confidently wrong.</p>
+<h2 id="known-gaps-stated-plainly">Known gaps, stated plainly</h2>
+<p>This list is kept honest; several entries that used to be here — no writer, no
+checker, no checksum verification, multi-RIB never exercised — are gone because
+those are done. What is left:</p>
+<ul>
+<li>
+<p><strong>The writer chains at most eight RIBs.</strong> That is <code>WR_MAXRIB</code>, and past it a
+file is refused by name. Each RIB holds 84 data pointers, so eight of them
+describe 672 extents; a file needing more than that on a structure that
+fragmented is beyond what this will write.</p>
+</li>
+<li>
+<p><strong><code>RIBUNI</code> has no default, so it needs <code>put -S</code> to be filled at all.</strong> With
+<code>-S</code> a file this writes matches a monitor-written one in 35 of 40 RIB words and
+all five differences must differ; without it the word is zero, which is not a
+lie the monitor acts on. It is worth knowing why zero is safe rather than
+assuming it — the same question <code>RIBEST</code> got wrong. <code>FILUUO</code>'s <code>CLSRI9</code>, at
+CLOSE:</p>
+<pre><code>LDB   T2,UNYKNM      ;KONTROL NUMBER
+LSH   T2,17
+IOR   T2,.C0ASN      ;APR NUMBER
+HRRZ  T3,RIBUNI+1(T1)
+CAIE  T3,(T2)        ;SAME AS BEFORE?
+SETZM RIBUNI+1(T1)   ;NO, NO UNITS YET WROTE
+HRRM  T2,RIBUNI+1(T1)
+...  PUSHJ P,ORINUN  ;LIGHT BIT
+</code></pre>
+<p>so the right half is a MACHINE IDENTITY — kontroller number and APR serial,
+4097 on the reference pack, which is the number its CTY banner prints — and the
+left half is a bitmask of the PHYSICAL DRIVE NUMBERS that have written the
+file (<code>ORINUN</code>: <code>LSH T2,@UDBPDN(U)</code>). Neither half is a fact about the
+structure: one is the processor and one is the cabling. And the monitor
+compares the right half with the running machine's and CLEARS THE WHOLE WORD
+when it differs, so a zero is not a lie it will act on — it is a file that has
+not been written on this machine yet, which is true.</p>
+</li>
+<li>
+<p><strong><code>mkfs</code> makes no <code>SNAP.SYS</code> or <code>RECOV.SYS</code>, and this is now known to be
+RIGHT rather than merely defensible.</strong> <code>REFSTR.MAC</code> allocates each one only if
+the operator supplied a block count, and skips it otherwise:</p>
+<pre><code>NOCRS:  SKIPN   T4,SNPBKN       ;SKIP OF ALLOCATE CRASH.EXE
+        JRST    NOSNP           ;NO SNAP.SYS
+NOSNP:  SKIPN   T4,RCVBKN       ;SKIP OF ALLCATE RECOV.SYS
+        JRST    NORCV           ;NO RECOVERYS
+</code></pre>
+<p>Zero is the count that means skip, and a structure REFRESHed without them is
+an ordinary structure and not a deficient one.  Adding them would mean adding
+two more options like <code>-C</code>; nothing has asked, and now nothing needs to.</p>
+</li>
+<li>
+<p><s><strong>The <code>dbd9</code> packing is <code>corroborated</code>, not confirmed.</strong></s> <strong>Closed</strong>, and
+the argument sketched here is the one that closed it. <code>MODTBL</code> and the TM03
+frame tables between them show DEC had no mode putting two words in nine
+bytes, so <code>dbd9</code> is KLH10's own container and KLH10's source IS its
+specification — there is no DEC layout for it to be wrong about. And the
+&quot;no artifact has been read&quot; half was simply out of date: <code>tsu</code> was re-fetched,
+checked against its published SHA-256 (now recorded in sources.md), and
+round-tripped <code>dbd9</code>-&gt;<code>dbd9</code> and <code>dbd9</code>-&gt;<code>le64</code>-&gt;<code>dbd9</code> byte-identically over
+39,398,400 words, with the structure inside checking clean. That is the same
+evidence <code>le64</code> has. <strong>Every packing is now <code>confirmed</code> or <code>structural</code>;
+nothing is left at <code>corroborated</code> or <code>unverified</code>.</strong></p>
+</li>
+<li>
+<p><strong><code>core</code> is CONFIRMED as of this session, and the thing that settled it was a
+source previously written off.</strong> The bitsavers TM03 scan was recorded here as
+un-OCR'd and useless; it carries a text layer, and <code>pdftotext -layout</code> lifts
+Table 2-12, &quot;PDP-IO Core Dump Mode - Format Code 0000&quot;, straight out of it.
+Five frames, <code>B0-B7 / B8-B15 / B16-B23 / B24-B31 / 0 0 0 0 B32-B35</code>, which is
+<code>core_put</code> exactly.  <strong>Re-check sources that were written off before treating
+a gap as permanent</strong> — this one had been quoted as needing a real tape.</p>
+</li>
+<li>
+<p>The <strong><code>HOMSDL</code>, <code>HOMOPP</code> and <code>HOMREF</code></strong> words, and the rest of the HOM block
+past what <code>mkfs</code> writes, are transcribed but never exercised: a created
+structure leaves them zero and the monitor has not objected. Marked <code>[s]</code> in
+<code>t10fs.h</code>, which is the honest label, and not the same thing as knowing.</p>
+</li>
+<li>
+<p><s>Every row of <a href="../on-disk-format/index.html">on-disk-format §1</a> is measured against
+<strong>the reference structure</strong>, one image.</s> <strong>Closed.</strong> <code>sh tests/measure.sh</code>
+re-runs the whole section per image, and it now passes on three: the 7.04
+reference and both 7.03 distribution packs, a different monitor version and a
+different build. 118,195,200 words round-tripped byte-for-byte. A fourth image
+is how the claim gets tested again, not how it gets rescued.</p>
+</li>
+<li>
+<p><code>make oracle</code> needs an image that is not in this repo. There is no way around
+that and no intention to find one.</p>
+</li>
+<li>
+<p>The docs site (<code>gh-pages/</code>) is inherited machinery. It builds, its committed
+output is checked against a fresh build in CI, and its palette is this
+project's own -- but nothing here has designed a logo or a landing page beyond
+adapting <code>s5fs</code>'s. Its copy is generated from the Markdown, so the only thing
+that goes stale is <code>gh-pages/site.json</code>, which carries the card text and the
+status line by hand. It said &quot;phase 1 of 8&quot; long after all eight were done.</p>
+</li>
+</ul>
+
+        </div>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <p>© 2026 Nicholas J. Kisseberth · <a href="../index.html">t10fs</a> · <a href="https://github.com/nyxcraft/t10fs">License</a></p>
+      <p class="site-footer__attr">Software Architecture, Design &amp; Engineering by Nicholas J. Kisseberth.</p>
+    </footer>
+  </div>
+</body>
+</html>

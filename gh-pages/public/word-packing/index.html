@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Word packing | t10fs</title>
+  <meta name="description" content="Why the bottom layer of this project is not a byte-order codec, and what the ones it does have are worth.">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="site-doc">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="page-shell">
+    <header class="site-header site-header--compact">
+      <a class="brand" href="../index.html">
+        <img class="brand__icon" src="../assets/logo-t10fs.svg" alt="" aria-hidden="true">
+        <span class="brand__name">t10fs</span><span class="brand__badge">all 8 phases done</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary">
+        <a href="../overview/index.html">Overview</a>
+        <a href="../design/index.html">Design</a>
+        <a href="../roadmap/index.html">Roadmap</a>
+        <a href="https://github.com/nyxcraft/t10fs">GitHub</a>
+      </nav>
+    </header>
+
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="../index.html">Home</a>
+      <span class="breadcrumbs__sep" aria-hidden="true">›</span>
+      <span aria-current="page">Word packing</span>
+    </nav>
+
+    <main id="main-content" class="docs-layout" tabindex="-1">
+      <aside class="docs-sidebar">
+        <p class="docs-sidebar__eyebrow">On this page</p>
+        <nav class="section-nav" aria-label="On this page">
+<ul class="section-nav__list">
+<li><a class="section-nav__link section-nav__link--l2" href="#the-problem">The problem</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#bit-numbering">Bit numbering</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#the-packings">The packings</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#le64-confirmed">`le64` — confirmed</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#dbd9-confirmed">`dbd9` — confirmed</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#be64-structural">`be64` — structural</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#core-confirmed">`core` — confirmed</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#what-is-not-here">What is *not* here</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#the-acceptance-test">The acceptance test</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#what-settles-core-and-what-does-not">What settles `core`, and what does not</a></li>
+</ul>
+        </nav>
+      </aside>
+
+      <article class="docs-article">
+        <header class="docs-article__header">
+          <p class="eyebrow">Documentation</p>
+          <h1>Word packing</h1>
+          <p class="docs-article__summary">Why the bottom layer of this project is not a byte-order codec, and what the ones it does have are worth.</p>
+          <p class="docs-article__source">Word packing</p>
+        </header>
+        <div class="prose">
+<p>Why the bottom layer of this project is not a byte-order codec, and what the
+ones it does have are worth.</p>
+<h2 id="the-problem">The problem</h2>
+<p>A byte-addressed filesystem has one degree of freedom at the bottom: multi-byte
+fields are laid down in some order, and a codec picks it. <code>s5fs</code> has three
+codecs — PDP-11 middle-endian, little-endian, big-endian — and that is the whole
+of the abstraction, because the <em>structure</em> is identical on every machine that
+ran it and only the encoding of integers moved.</p>
+<p>A PDP-10 file is a sequence of <strong>36-bit words</strong>, and 36 does not divide by 8.
+There is no natural way to lay a word down in bytes, only a set of conventions,
+and the container formats that carry PDP-10 data picked different ones. So the
+bottom layer here is <em>packing</em>, not order: a bigger abstraction, and the first
+thing built.</p>
+<p>The interface is one group of words to one group of bytes:</p>
+<pre><code class="language-c">typedef struct {
+        const char *name;
+        const char *status;
+        const char *desc;
+        unsigned words;                              /* words per group */
+        unsigned bytes;                              /* bytes per group */
+        uint64_t (*get)(const uint8_t *grp, unsigned i);
+        void     (*put)(uint8_t *grp, unsigned i, uint64_t w);
+} t10_pack;
+</code></pre>
+<p>Groups rather than a single stride, because a packing need not be one word per
+fixed number of bytes. A dense packing — two words in nine bytes, no waste —
+drops in without any caller changing, and so does anything else that packs <em>n</em>
+words into <em>m</em> bytes.</p>
+<h2 id="bit-numbering">Bit numbering</h2>
+<p>DEC's, throughout: <strong>bit 0 is the most significant</strong>, bit 35 the least. A word is
+conventionally written as two 18-bit halves, <code>lh,,rh</code>, which is exactly the first
+six and the last six digits of the twelve-digit octal — so <code>t10fs dump</code> prints
+both and they line up:</p>
+<pre><code>    0  505755000000  505755,,000000  |HOM   |  |Q&gt;h..|
+</code></pre>
+<p>That is not a coincidence worth hiding: 18 bits is six octal digits, which is why
+a PDP-10 is written in octal and why <code>t10fs</code> parses word values as octal by
+default.</p>
+<h2 id="the-packings">The packings</h2>
+<p><code>t10fs packings</code> prints these along with how well each is established.</p>
+<h3 id="le64-confirmed"><code>le64</code> — confirmed</h3>
+<p>One word per 8-byte little-endian container, the low 36 bits used and the top 28
+zero. This is what SIMH disk images use, and it is the packing of the reference
+structure. Elsewhere it is called <strong><code>data8</code></strong>, which <code>t10fs</code> accepts as an alias.</p>
+<p>That it is <em>little-endian by definition</em> rather than by accident of running on an
+x86 is worth establishing, because a reader that assumed host order would work
+everywhere its author tested and nowhere else. SIMH attaches an RP with</p>
+<pre><code class="language-c">sim_disk_attach_ex (uptr, cptr, RP_NUMWD * sizeof (d10), sizeof (d10), ...)
+</code></pre>
+<p>— a 128-word sector and an 8-byte transfer element — and <code>sim_disk.c</code> swaps that
+element only when the <em>host</em> is big-endian (<code>sim_buf_swap_data</code> returns
+immediately if <code>sim_end</code>). So the file is defined little-endian per word.
+<code>libword/data8-word.c</code> writes the same bytes independently, and warns on any word
+with bits set above 36 — the invariant the whole-image round trip here measures
+rather than assumes.</p>
+<p>It is <em>measured</em>, not assumed. The first eight bytes of block 1 of a real RP06
+structure are:</p>
+<pre><code>00 00 b4 2f 0a 00 00 00
+</code></pre>
+<p>which is <code>0505755000000</code> = SIXBIT <code>HOM   </code>, the first word of the HOM block. And
+the <a href="../validation/index.html">validation</a> round trip confirms the container property over
+the entire image rather than over a sample: 39,398,400 words decode and re-encode
+byte-for-byte, which is only possible if nothing anywhere in the image sets the
+28 bits outside the word.</p>
+<h3 id="dbd9-confirmed"><code>dbd9</code> — confirmed</h3>
+<p>Two words in nine bytes, sharing byte 4 between them: a plain big-endian bit
+stream where the first 36 bits are one word and the next 36 are the next. No
+waste at all — 4.5 bytes per word against <code>le64</code>'s 8.</p>
+<p>This is KLH10's disk format, and its own bit-position table is unambiguous
+(<code>src/wfio.c</code>, where the same layout is the <code>H36</code> tape format):</p>
+<pre><code>H36: Tape_Hidens, Tape_FTP (9/2)
+        B0  1  2  3  4  5  6  7
+         8  9 10 11 12 13 14 15
+        16 17 18 19 20 21 22 23
+        24 25 26 27 28 29 30 31
+        32 33 34 35 B0  1  2  3      &lt;- byte 4, shared
+         4  5  6  7  8  9 10 11
+        12 13 14 15 16 17 18 19
+        20 21 22 23 24 25 26 27
+        28 29 30 31 32 33 34 35
+
+DISK FORMATS:
+        dbd9: Disk_BigEnd_Double (9/2) - Same as H36 (Tape_Hidens)
+</code></pre>
+<p><strong>It is the packing that justifies the interface.</strong> Every other entry here is one
+word per fixed number of bytes and would have fitted a simple stride; this one
+does not, and it dropped in without a single caller changing. The structure layer
+reads a TOPS-10 filesystem out of a <code>dbd9</code> image — where a block is 576 bytes,
+not 1024 — with nothing above <code>image.c</code> aware anything is different.</p>
+<p>The shared byte is the whole difficulty: <code>put()</code> must read before it writes, and
+a group is only meaningful once <em>both</em> its words have been written. That is a
+property of the packing, stated in <code>t10pack.h</code>, and <code>t10_put_words</code> is the only
+thing allowed to rely on it.</p>
+<p>There is a size cross-check that is hard to get right by accident. Converting the
+reference structure gives:</p>
+<pre><code class="language-console">$ t10fs repack -P dbd9 t10.dsk t10.dbd9
+39398400 words: t10.dsk (le64) -&gt; t10.dbd9 (dbd9)
+$ wc -c &lt; t10.dbd9
+177292800
+</code></pre>
+<p>which is byte-for-byte the size of <code>T10-RP06.0-dbd9</code>, an unrelated RP06 image
+published in <a href="https://github.com/gewtnet/tops10-disks">that format</a> by someone
+else entirely.</p>
+<h4 id="why-it-is-confirmed-and-not-merely-corroborated">Why it is confirmed and not merely corroborated</h4>
+<p>It sat at <code>corroborated</code> on the grounds that only KLH10 vouched for it. That was
+the wrong test, for two reasons.</p>
+<p><strong>There is no DEC format for it to be wrong about.</strong> DEC packed a 36-bit word
+onto tape in five frames, four, or six — <code>MODTBL</code> lists exactly those and the
+TM03 guide gives the frame tables for codes 0000 and 0011 — and not one of those
+modes puts two words in nine bytes. So <code>dbd9</code> is not a possibly-mistranscribed
+DEC layout; it is KLH10's own container, and KLH10's source <em>is</em> its
+specification. (Its <code>Tape_Hidens</code> name is KLH10's, not a DEC mode: density is a
+recording property and the frame count is a formatter mode, so a 6250-bpi drive
+still writes core dump in five frames.)</p>
+<p><strong>And it is measured against a real artifact</strong>, which is the bar <code>le64</code> clears.
+<code>tsu</code> — a KLH10 RP06 image published by a third party, re-fetched and checked
+against its published SHA-256:</p>
+<pre><code class="language-console">$ t10fs repack -f -p dbd9 -P dbd9 tsu rt.dbd9 &amp;&amp; cmp tsu rt.dbd9
+$ t10fs repack -f -p dbd9 -P le64 tsu x.le64
+$ t10fs repack -f -p le64 -P dbd9 x.le64 back.dbd9 &amp;&amp; cmp tsu back.dbd9
+$ t10fs check -p dbd9 tsu
+SAT: 8515 clusters in use, 22265 free; files account for 8515 of them
+clean
+</code></pre>
+<p>Byte-identical both ways over 39,398,400 words, and the structure inside reads
+with every in-use cluster accounted for by a file. That is the same evidence
+<code>le64</code> has, on somebody else's emulator's container.</p>
+<h3 id="be64-structural"><code>be64</code> — structural</h3>
+<p>The same container, big-endian. Nothing historical is being claimed here — it is
+a container-level choice with no format to get wrong — but it is a real thing to
+encounter, and having a second packing that differs <em>only</em> in byte order keeps
+the seam honest.</p>
+<h3 id="core-confirmed"><code>core</code> — confirmed</h3>
+<p>Five frames per word: bits 0–7, 8–15, 16–23, 24–31 in the first four frames, bits
+32–35 in the low four bits of the fifth. The magtape core-dump convention.</p>
+<p>This shipped as <code>unverified</code> and spent a long time as <code>corroborated</code>, on the
+grounds that three implementations agreeing is strong and none of them is a real
+tape. That framing was wrong about where the authority lies. <strong>The formatter does
+the packing</strong> — the monitor hands over words and a mode, and the hardware writes
+the frames — so the thing entitled to settle it is the formatter's manual, and an
+artifact would only be a second opinion on that.</p>
+<p><em>TM03 Magnetic Tape Formatter User Guide</em>, EK-OTM03-UG-003, 3rd printing July
+1979, page 2-18, <strong>Table 2-12, &quot;PDP-IO Core Dump Mode – Format Code 0000&quot;</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Tape frame</th>
+<th>TP</th>
+<th>T7 (MSB)</th>
+<th>T6</th>
+<th>T5</th>
+<th>T4</th>
+<th>T3</th>
+<th>T2</th>
+<th>T1</th>
+<th>T0 (LSB)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>P</td>
+<td>B0</td>
+<td>B1</td>
+<td>B2</td>
+<td>B3</td>
+<td>B4</td>
+<td>B5</td>
+<td>B6</td>
+<td>B7</td>
+</tr>
+<tr>
+<td>2</td>
+<td>P</td>
+<td>B8</td>
+<td>B9</td>
+<td>B10</td>
+<td>B11</td>
+<td>B12</td>
+<td>B13</td>
+<td>B14</td>
+<td>B15</td>
+</tr>
+<tr>
+<td>3</td>
+<td>P</td>
+<td>B16</td>
+<td>B17</td>
+<td>B18</td>
+<td>B19</td>
+<td>B20</td>
+<td>B21</td>
+<td>B22</td>
+<td>B23</td>
+</tr>
+<tr>
+<td>4</td>
+<td>P</td>
+<td>B24</td>
+<td>B25</td>
+<td>B26</td>
+<td>B27</td>
+<td>B28</td>
+<td>B29</td>
+<td>B30</td>
+<td>B31</td>
+</tr>
+<tr>
+<td>5</td>
+<td>P</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>B32</td>
+<td>B33</td>
+<td>B34</td>
+<td>B35</td>
+</tr>
+</tbody>
+</table>
+<p><code>B0</code> is the word's most significant bit in DEC numbering and <code>TP</code> is the parity
+track. That is <code>core_put</code> exactly, zero nibble included. The same page gives
+PDP-10 <strong>compatibility</strong> mode (format code 0011) as four frames carrying B0–B31
+and discarding the low four bits — a different mode, lossy for a 36-bit word, and
+not implemented here.</p>
+<p>The three implementations still agree, which is now corroboration of a confirmed
+fact rather than the basis for it:</p>
+<ul>
+<li><strong>SIMH</strong>, <code>PDP10/pdp10_tu.c</code>: <em>&quot;PDP-10 core dump: write 36b as byte 0/byte 1/
+byte 2/byte 3/0000'last nibble&quot;</em>, implemented as
+<code>val = (v[0]&lt;&lt;28) | (v[1]&lt;&lt;20) | (v[2]&lt;&lt;12) | (v[3]&lt;&lt;4) | (b4 &amp; 017)</code>.</li>
+<li><strong>libword</strong>, <code>pdp10-its-disassembler</code>'s <code>libword/core-word.c</code>: the same shifts
+and the same low-nibble fifth byte, in <code>get_core_word</code>/<code>write_core_word</code>.</li>
+<li><strong>KLH10</strong> names it <code>c36</code>, &quot;Core-dump (std tape)&quot;, in the same format table that
+documents <code>dbd9</code>.</li>
+</ul>
+<p><strong>How this was missed for so long is the useful part.</strong> This document previously
+said the bitsavers scan &quot;has not been through OCR&quot; and that settling <code>core</code> needed
+a real tape. The scan carries a text layer; <code>pdftotext -layout</code> lifts the table
+out of it in one command. A source recorded as unavailable had never been
+re-checked, and the note saying so was quoted three times as though it were a
+finding. <strong>Re-test the claim that evidence cannot be had before building a
+permanent gap around it.</strong></p>
+<h2 id="what-is-not-here">What is <em>not</em> here</h2>
+<p><strong>SIXBIT and 7-bit ASCII.</strong> They live in <code>t10text.c</code>, one layer up. A packing
+says how a word is stored; SIXBIT says how to read a word's contents. Putting
+character handling in the packer means a reader cannot dump a word it does not
+know how to interpret, which is precisely backwards for a debugging tool.</p>
+<p>The five-7-bit-bytes-per-word &quot;industry compatible&quot; tape mode looks like a
+packing and is not one: it is a <em>text</em> encoding that happens to drop bit 35, so
+it cannot represent an arbitrary word. Adding it to the packing table would put a
+lossy entry next to lossless ones where <code>repack</code> could silently destroy data with
+it. When tape formats arrive it belongs with the tape front end.</p>
+<p><strong>Anything to do with blocks.</strong> A block is 128 words on every TOPS-10 structure
+seen so far, but that is a <em>structure</em> fact, not a packing fact — which is why
+<code>-B</code> exists and why <code>t10_pack_bytes()</code> is the single place that turns a word
+count into a byte count.</p>
+<h2 id="the-acceptance-test">The acceptance test</h2>
+<p>The whole layer stands or falls on one property: <strong>a word that goes in comes back
+out.</strong> <code>t10fs repack</code> is that property made runnable — it decodes every word
+through <code>get()</code> and re-encodes through <code>put()</code>, so if any bit of the layer is
+wrong, <code>cmp</code> says so over an entire image rather than over whatever corner a unit
+test happened to poke.</p>
+<pre><code class="language-console">$ t10fs repack t10.dsk rt.dsk &amp;&amp; cmp t10.dsk rt.dsk
+</code></pre>
+<p><code>make oracle</code> runs it against the real 300 MB structure, both same-packing and
+through <code>core</code> and back. See <a href="../validation/index.html">validation</a>.</p>
+<h2 id="what-settles-core-and-what-does-not">What settles <code>core</code>, and what does not</h2>
+<p><code>core</code> is five 8-bit frames to a 36-bit word, and <strong>the frame count is DEC's
+own</strong>: <code>TM2KON.MAC</code>, the monitor's driver for the TM02 and TM03 magtape
+formatters, carries the table it programs them from —</p>
+<pre><code>;FRAMES/WORD,,MODE
+MODTBL:	-1			;0 - ILLEGAL
+	5,,0B31			;1 - CORE DUMP
+	4,,3B31			;2 - BYTE (4 B-BIT BYTES/WRD)
+	-1			;3 - SIXBIT...ILLEGAL
+	5,,2B31			;4 - 7 BIT (ASCII)
+	6,,1B31			;5 - 7 TRACK CORE DUMP
+</code></pre>
+<p>That is the part which has to be right to find word boundaries in a tape image at
+all, and it is read out of the monitor rather than taken from another
+implementation.</p>
+<p><strong>Which bits go in which frame is settled by the formatter's manual</strong>, Table 2-12
+of EK-OTM03-UG-003, reproduced above. The monitor could never have settled it —
+the driver hands over words and a mode number, and the hardware writes the frames
+— which is why the search went to the hardware documentation in the end.</p>
+<p>The two sources therefore divide cleanly, and neither could have done the other's
+job: DEC's <em>software</em> gives the frame count, DEC's <em>hardware</em> gives the bit
+placement.</p>
+
+        </div>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <p>© 2026 Nicholas J. Kisseberth · <a href="../index.html">t10fs</a> · <a href="https://github.com/nyxcraft/t10fs">License</a></p>
+      <p class="site-footer__attr">Software Architecture, Design &amp; Engineering by Nicholas J. Kisseberth.</p>
+    </footer>
+  </div>
+
+  <script>
+  // Section viewer: split the page into one panel per H2 and show one at a time, driven by the
+  // left-rail "On this page" links (and any in-prose # link). Degrades to the full page when
+  // JavaScript is off -- the panels are only hidden once .js-sections is set here.
+  (function () {
+    var prose = document.querySelector('.prose');
+    if (!prose) return;
+    var navLinks = Array.prototype.slice.call(document.querySelectorAll('.section-nav a[href^="#"]'));
+
+    var kids = Array.prototype.slice.call(prose.childNodes);
+    var groups = [], preface = [], cur = null;
+    kids.forEach(function (n) {
+      if (n.nodeType === 1 && n.tagName === 'H2') { cur = { id: n.id, nodes: [n] }; groups.push(cur); }
+      else if (cur) { cur.nodes.push(n); }
+      else { preface.push(n); }
+    });
+    if (!groups.length) return;                 // no H2s -> leave the page as one scroll
+    groups[0].nodes = preface.concat(groups[0].nodes);
+
+    prose.innerHTML = '';
+    prose.classList.add('js-sections');
+    var anchorToSection = {};
+    var sections = groups.map(function (g) {
+      var s = document.createElement('section');
+      s.className = 'doc-section';
+      g.nodes.forEach(function (n) { s.appendChild(n); });
+      prose.appendChild(s);
+      Array.prototype.forEach.call(s.querySelectorAll('[id]'), function (el) { anchorToSection[el.id] = s; });
+      if (g.id) anchorToSection[g.id] = s;
+      return s;
+    });
+
+    function activate(anchor, scroll) {
+      var target = anchorToSection[anchor] || sections[0];
+      sections.forEach(function (s) { s.classList.toggle('is-active', s === target); });
+      navLinks.forEach(function (a) {
+        var id = decodeURIComponent(a.getAttribute('href').slice(1));
+        a.classList.toggle('is-active', anchorToSection[id] === target);
+      });
+      if (scroll) {
+        var el = (anchor && document.getElementById(anchor)) || target;
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
+    }
+    function fromHash(scroll) { activate(decodeURIComponent((location.hash || '').slice(1)), scroll); }
+
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+      if (!a) return;
+      var id = decodeURIComponent(a.getAttribute('href').slice(1));
+      if (anchorToSection[id]) activate(id, true);
+    });
+    window.addEventListener('hashchange', function () { fromHash(true); });
+    fromHash(false);
+  })();
+  </script>
+</body>
+</html>

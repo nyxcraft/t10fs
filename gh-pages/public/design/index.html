@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design | t10fs</title>
+  <meta name="description" content="The architecture, the invariants, and what is deliberately not here.">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="site-doc">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="page-shell">
+    <header class="site-header site-header--compact">
+      <a class="brand" href="../index.html">
+        <img class="brand__icon" src="../assets/logo-t10fs.svg" alt="" aria-hidden="true">
+        <span class="brand__name">t10fs</span><span class="brand__badge">all 8 phases done</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary">
+        <a href="../overview/index.html">Overview</a>
+        <a href="index.html">Design</a>
+        <a href="../roadmap/index.html">Roadmap</a>
+        <a href="https://github.com/nyxcraft/t10fs">GitHub</a>
+      </nav>
+    </header>
+
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="../index.html">Home</a>
+      <span class="breadcrumbs__sep" aria-hidden="true">›</span>
+      <span aria-current="page">Design</span>
+    </nav>
+
+    <main id="main-content" class="docs-layout" tabindex="-1">
+      <aside class="docs-sidebar">
+        <p class="docs-sidebar__eyebrow">On this page</p>
+        <nav class="section-nav" aria-label="On this page">
+<ul class="section-nav__list">
+<li><a class="section-nav__link section-nav__link--l2" href="#the-layers">The layers</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#the-invariants">The invariants</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#1-never-lay-a-host-integer-over-image-bytes">1. Never lay a host integer over image bytes</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#2-refuse-what-the-format-cannot-represent">2. Refuse what the format cannot represent</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#3-bound-every-value-before-it-is-used-as-an-index">3. Bound every value before it is used as an index</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#4-one-definition-of-any-layout-arithmetic">4. One definition of any layout arithmetic</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#5-a-tool-that-reports-success-while-destroying-data-is-worse-than-one-that-crashes">5. A tool that reports success while destroying data is worse than one that crashes</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#6-a-test-that-has-never-failed-is-not-evidence">6. A test that has never failed is not evidence</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#7-write-nothing-above-a-layer-that-has-not-been-validated">7. Write nothing above a layer that has not been validated</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#the-rules-that-are-not-in-force-yet">The rules that are not in force yet</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#out-of-scope-decided-now">Out of scope, decided now</a></li>
+</ul>
+        </nav>
+      </aside>
+
+      <article class="docs-article">
+        <header class="docs-article__header">
+          <p class="eyebrow">Documentation</p>
+          <h1>Design</h1>
+          <p class="docs-article__summary">The architecture, the invariants, and what is deliberately not here.</p>
+          <p class="docs-article__source">Design</p>
+        </header>
+        <div class="prose">
+<p>The architecture, the invariants, and what is deliberately not here.</p>
+<p>Most of what this project inherits from <a href="https://github.com/nyxcraft/s5fs"><code>s5fs</code></a>
+is not code — it is a small number of rules that were each learned by shipping
+the bug they prevent. They transfer to a 36-bit machine unchanged. The code that
+does <em>not</em> transfer is described in <a href="../word-packing/index.html">word packing</a> and
+<a href="../on-disk-format/index.html">on-disk format</a>.</p>
+<h2 id="the-layers">The layers</h2>
+<pre><code>        front ends       info  dump  packings  repack  sixbit  poke   ls  cat  get  free
+                            \     \      |        /       /      /       \   |   /    /
+        structure                        |                                structure.c
+                                         |                     HOM, RIB chain, retrieval
+                                         |                     pointers, directories, SAT
+                                         |                        (offsets from t10fs.h)
+                                          \                        /
+        blocks                                image.c
+                                     an image is N blocks of W words
+                                                 |
+        words                        t10pack.c        t10text.c
+                              36 bits &lt;-&gt; bytes     words &lt;-&gt; characters
+</code></pre>
+<p>Each layer knows nothing about the one above it, and one specific thing about
+the one below:</p>
+<ul>
+<li><strong><code>t10pack</code></strong> turns bytes into 36-bit words and back. It knows about
+containers and strides. It has never heard of TOPS-10.</li>
+<li><strong><code>t10text</code></strong> turns a word into characters and back. It is <em>not</em> part of
+<code>t10pack</code>, because SIXBIT is an interpretation of a word's contents, not a way
+of storing one. Mixing them is how a reader ends up unable to dump a word it
+cannot interpret.</li>
+<li><strong><code>image</code></strong> is the only code in the tree that touches a file descriptor. Above
+it, bytes stop existing: everything receives <code>uint64_t</code> words.</li>
+<li><strong><code>structure.c</code></strong> turns blocks of words into a structure, files and
+directories. It is read-only, and it takes every field offset from <code>t10fs.h</code> --
+which invents none of them: each is transcribed from the monitor source with
+the symbol it came from named in the comment. See <a href="../sources/index.html">sources</a>.</li>
+</ul>
+<h2 id="the-invariants">The invariants</h2>
+<p>These are not style preferences. Each one is a bug that has already been paid
+for once.</p>
+<h3 id="1-never-lay-a-host-integer-over-image-bytes">1. Never lay a host integer over image bytes</h3>
+<p>Every word enters through <code>get()</code> and leaves through <code>put()</code>, masked to 36 bits.
+A <code>uint64_t</code> carrying a word always has its top 28 bits clear. There is no
+<code>struct</code> overlaid on a buffer anywhere in this tree and there will not be one.</p>
+<p>This matters more on a 36-bit machine than on a 16-bit one, not less: there is
+no host integer type that <em>is</em> the machine's word, so the temptation to &quot;just
+use <code>uint64_t</code>&quot; is constant and quietly wrong at the boundary.</p>
+<p>It is also observable, which is what makes it a rule rather than an aspiration:
+an image whose containers are full of ones reads as <code>777777777777</code> and repacks
+with the other 28 bits cleared. The suite asserts exactly that.</p>
+<h3 id="2-refuse-what-the-format-cannot-represent">2. Refuse what the format cannot represent</h3>
+<p>Never truncate a name, a path, a count, or a value. <code>t10_sixbit_pack</code> refuses a
+seven-character name rather than storing six of it; <code>parse_word</code> refuses a value
+wider than 36 bits rather than masking it; <code>poke</code> refuses a run that would fall
+off the end of the image rather than writing the part that fits.</p>
+<p>The s5fs version of this lesson: silently truncating a name to what the format
+could hold produced two directory entries that looked distinct, were not, left
+files unreachable, and the checker called the image clean.</p>
+<p>Case folding is the same rule wearing a different hat. SIXBIT has no lowercase,
+so <code>t10_sixbit_pack</code> refuses it and <code>t10_sixbit_pack_folded</code> upcases — two
+functions rather than a flag, so the call site records that a transformation was
+intended.</p>
+<h3 id="3-bound-every-value-before-it-is-used-as-an-index">3. Bound every value before it is used as an index</h3>
+<p>A count that comes off a disk, or off a command line, is untrusted. <code>image.c</code>
+bounds every block number before it becomes an offset; <code>cmd_dump</code> clamps a word
+window to the block; <code>cmd_poke</code> bounds the entire run <em>before</em> writing any of
+it, so a run that would overflow changes nothing rather than half of what was
+asked.</p>
+<p>The s5fs version: a count read from a record indexed a fixed array and walked
+off it. It was invisible on a normal build, because an out-of-bounds read does
+not fault — it returns whatever was next in memory and the test passes. Which is
+why <code>make test-san</code> is not optional here.</p>
+<h3 id="4-one-definition-of-any-layout-arithmetic">4. One definition of any layout arithmetic</h3>
+<p><code>t10_pack_bytes()</code> is the only place that converts a word count to a byte count.
+<code>t10_rib_ptrs()</code> is the only place that decodes a retrieval pointer.</p>
+<p>Addressing is where this rule earns its keep, because a TOPS-10 structure names
+a block <strong>three different ways</strong> and they are not interchangeable:</p>
+<table>
+<thead>
+<tr>
+<th>encoding</th>
+<th>where it appears</th>
+<th>conversion</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>cluster within a unit</td>
+<td>retrieval pointers</td>
+<td><code>t10_clu_block()</code> — the unit comes from the preceding unit-change pointer</td>
+</tr>
+<tr>
+<td>compressed file pointer</td>
+<td>directory entries</td>
+<td><code>t10_cup_block()</code> — quotient by super-clusters-per-unit is the <em>unit</em>, remainder scales by a different constant</td>
+</tr>
+<tr>
+<td>packed unit + cluster</td>
+<td><code>RIBXRA</code></td>
+<td><code>t10_xra_block()</code> — a 4-bit unit field and a 23-bit cluster, not a block</td>
+</tr>
+<tr>
+<td>a block on unit 0</td>
+<td><code>HOMSAT</code>, <code>HOMMFD</code></td>
+<td><code>t10_sys_block()</code></td>
+</tr>
+</tbody>
+</table>
+<p>Four encodings, four functions, and a <code>t10_loc</code> (unit + block) everywhere else,
+so a bare number cannot be passed where a packed one belongs. Every one of those
+confusions is invisible on a single-unit structure — which is to say, invisible
+until the day it is not.</p>
+<p>Each conversion was taken from the monitor's own code, not from <code>COMMOD.MAC</code>'s
+comments, because on this subject they disagree: the comments describe a
+structure-wide block number and a cumulative per-unit address table, and the code
+does neither. See <a href="../sources/index.html">sources §8</a>.</p>
+<p>Not because any of it is complicated, but because in s5fs the block-map ladder
+was open-coded in four readers, three had it wrong, and the result was silent
+corruption of every file past 8 MB while the checker stayed clean.</p>
+<h3 id="5-a-tool-that-reports-success-while-destroying-data-is-worse-than-one-that-crashes">5. A tool that reports success while destroying data is worse than one that crashes</h3>
+<p><code>repack</code> refuses when its input and output are the same file, and refuses to
+overwrite an existing output without <code>-f</code>. <code>poke</code> prints every word it changes,
+old and new, and <code>-n</code> shows the change without making it.</p>
+<p>The s5fs version: <code>boot</code> printed a reassuring warning and overwrote the
+superblock.</p>
+<h3 id="6-a-test-that-has-never-failed-is-not-evidence">6. A test that has never failed is not evidence</h3>
+<p>Every check in the suite has a mutant in <code>tests/mutants.sh</code> that kills it: the
+code is broken on purpose, sixteen ways, and a <em>specific named check</em> must fail
+for each. A mutant the suite survives is a finding — it means that check is
+decoration.</p>
+<p>This is not theoretical: every round of it has found something. Two checks were
+passing for the wrong reason and two mutants turned out to be equivalent; all
+four are written up in <a href="../validation/index.html">validation</a>, and the equivalent ones are
+recorded in <code>mutants.sh</code> so the next person does not rediscover them.</p>
+<p>The s5fs version: three tests passed for the wrong reason — one vacuous on
+macOS, one misreading a sanitizer's exit code, one baking in a timezone.</p>
+<h3 id="7-write-nothing-above-a-layer-that-has-not-been-validated">7. Write nothing above a layer that has not been validated</h3>
+<p>For two phases there was no structure header in this repo — not a draft, not a
+commented-out sketch of the HOM block — because a plausible-looking <code>t10fs.h</code>
+written from recollection is worse than no header at all: the next person cannot
+tell which constants were checked.</p>
+<p><code>src/t10fs.h</code> exists now, and it keeps the same rule in a different form. Every
+constant names the monitor symbol it was transcribed from, offsets are written in
+octal because the source writes them in octal (so a line can be checked against
+the source without converting anything), and each carries a marker:</p>
+<pre><code>#define T10_HOM_MFD 0046 /* HOMMFD  the MFD, [1,1].UFD                    [v] */
+#define T10_HOM_PUF 0045 /* HOMPUF  the PRINTR UFD                        [s] */
+</code></pre>
+<p><code>[v]</code> means read in the source <strong>and</strong> seen to decode correctly on a real
+structure; <code>[s]</code> means read in the source only. A <code>[s]</code> field is not a worse
+transcription — it is a worse <em>understanding</em>, and a reader should not lean on
+one. This is the same distinction <code>t10fs packings</code> prints for the packings.</p>
+<h2 id="the-rules-that-are-not-in-force-yet">The rules that are not in force yet</h2>
+<p>Two of the inherited rules describe code that does not exist. They are recorded
+now so that they are constraints on the design rather than retrofits:</p>
+<ul>
+<li>
+<p><strong>Exactly one mutation path.</strong> When a writer exists, one core owns the
+allocator and the directory writers, one engine owns every high-level
+operation, and every front end calls it. A front end must not be able to
+invent a subtly different filesystem. <code>poke</code> is not an exception to this: it
+writes <em>words</em>, knows nothing about the structure, and will never grow a
+notion of a file.</p>
+<p><strong>In force since phase 6.</strong> <code>src/write.c</code> is that path: <code>t10_image_write_block</code>
+has callers only there, and <code>t10fs put</code> and <code>t10fs del</code> parse arguments and
+hand over. A third front end that wants to make a file calls <code>t10_wr_put</code>.</p>
+</li>
+<li>
+<p><strong>An independent checker</strong> — this one is now in force rather than in reserve.
+<code>src/cmd_check.c</code> does not include <code>structure.h</code> and calls nothing in it; it
+re-derives every layout decision from <code>t10fs.h</code> and the word layer. The job
+differs from s5fs's because the SAT is a bitmap: checking means holding a
+computed allocation against the stored one, rather than proving a chain
+partitions the disk into three sets. The independence is the part that carries
+over, and it earned itself immediately — see <a href="../roadmap/index.html">the roadmap</a>.</p>
+<p>The rule has a visible edge now that there is a second file-level command:
+<code>src/fsutil.h</code> holds the naming and unit-opening helpers <code>cmd_fs.c</code> and
+<code>cmd_manifest.c</code> share, so that a path out of a manifest is a path back into
+<code>cat</code>. <code>cmd_check.c</code> does not include it, and must not. The saving would be
+real and the cost would be the only thing the checker is for.</p>
+<p>It also has a limit, established by measurement rather than argument. Both the
+reader and the checker derive the SAT geometry from the same monitor routine,
+and both inherited the same missing bound from it; the fuzzer found that, not
+the second implementation. A second reading catches a wrong reading. It cannot
+catch something the source does not say.</p>
+</li>
+</ul>
+<h2 id="out-of-scope-decided-now">Out of scope, decided now</h2>
+<ul>
+<li><strong>TOPS-10 only.</strong> TOPS-20 is a different filesystem. If it is wanted it is
+<code>t20fs</code>, a separate project, not a flag.</li>
+<li><strong>Disk structures</strong>, not DECtape and not tape archive formats. Those are front
+ends to add later, not the core. (The <code>core</code> packing exists because the
+<em>packing</em> seam should be plural from the start, not because tape support is
+being smuggled in.)</li>
+<li><strong>One structure per image</strong> to begin with. Multi-unit structures — a structure
+spanning several drives — are a real TOPS-10 feature and a real complication,
+deferred deliberately.</li>
+<li><strong>Geometry.</strong> No cylinder/track/sector table, no unit types. Reading needs only
+&quot;how many blocks&quot;, which is the file size. Geometry is needed to <em>create</em> a
+structure, and when it arrives it belongs in its own module with a citation per
+constant.</li>
+<li><strong>A claimed monitor-version span.</strong> s5fs can legitimately say &quot;V7, 2.8, 2.9 and
+2.10 share this format byte-for-byte&quot;. Nothing here has established the
+equivalent for TOPS-10 5.x/6.x/7.x, so nothing here claims it.</li>
+</ul>
+
+        </div>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <p>© 2026 Nicholas J. Kisseberth · <a href="../index.html">t10fs</a> · <a href="https://github.com/nyxcraft/t10fs">License</a></p>
+      <p class="site-footer__attr">Software Architecture, Design &amp; Engineering by Nicholas J. Kisseberth.</p>
+    </footer>
+  </div>
+
+  <script>
+  // Section viewer: split the page into one panel per H2 and show one at a time, driven by the
+  // left-rail "On this page" links (and any in-prose # link). Degrades to the full page when
+  // JavaScript is off -- the panels are only hidden once .js-sections is set here.
+  (function () {
+    var prose = document.querySelector('.prose');
+    if (!prose) return;
+    var navLinks = Array.prototype.slice.call(document.querySelectorAll('.section-nav a[href^="#"]'));
+
+    var kids = Array.prototype.slice.call(prose.childNodes);
+    var groups = [], preface = [], cur = null;
+    kids.forEach(function (n) {
+      if (n.nodeType === 1 && n.tagName === 'H2') { cur = { id: n.id, nodes: [n] }; groups.push(cur); }
+      else if (cur) { cur.nodes.push(n); }
+      else { preface.push(n); }
+    });
+    if (!groups.length) return;                 // no H2s -> leave the page as one scroll
+    groups[0].nodes = preface.concat(groups[0].nodes);
+
+    prose.innerHTML = '';
+    prose.classList.add('js-sections');
+    var anchorToSection = {};
+    var sections = groups.map(function (g) {
+      var s = document.createElement('section');
+      s.className = 'doc-section';
+      g.nodes.forEach(function (n) { s.appendChild(n); });
+      prose.appendChild(s);
+      Array.prototype.forEach.call(s.querySelectorAll('[id]'), function (el) { anchorToSection[el.id] = s; });
+      if (g.id) anchorToSection[g.id] = s;
+      return s;
+    });
+
+    function activate(anchor, scroll) {
+      var target = anchorToSection[anchor] || sections[0];
+      sections.forEach(function (s) { s.classList.toggle('is-active', s === target); });
+      navLinks.forEach(function (a) {
+        var id = decodeURIComponent(a.getAttribute('href').slice(1));
+        a.classList.toggle('is-active', anchorToSection[id] === target);
+      });
+      if (scroll) {
+        var el = (anchor && document.getElementById(anchor)) || target;
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
+    }
+    function fromHash(scroll) { activate(decodeURIComponent((location.hash || '').slice(1)), scroll); }
+
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+      if (!a) return;
+      var id = decodeURIComponent(a.getAttribute('href').slice(1));
+      if (anchorToSection[id]) activate(id, true);
+    });
+    window.addEventListener('hashchange', function () { fromHash(true); });
+    fromHash(false);
+  })();
+  </script>
+</body>
+</html>

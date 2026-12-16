@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The plan | t10fs</title>
+  <meta name="description" content="A host-side toolkit for the TOPS-10 disk file structure, in the shape of `s5fs`: one dependency-free C99 binary, git-style subcommands, one mutation path, an independent checker, and a byte-fidelity correctness bar.">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="site-doc">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="page-shell">
+    <header class="site-header site-header--compact">
+      <a class="brand" href="../index.html">
+        <img class="brand__icon" src="../assets/logo-t10fs.svg" alt="" aria-hidden="true">
+        <span class="brand__name">t10fs</span><span class="brand__badge">all 8 phases done</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary">
+        <a href="../overview/index.html">Overview</a>
+        <a href="../design/index.html">Design</a>
+        <a href="../roadmap/index.html">Roadmap</a>
+        <a href="https://github.com/nyxcraft/t10fs">GitHub</a>
+      </nav>
+    </header>
+
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="../index.html">Home</a>
+      <span class="breadcrumbs__sep" aria-hidden="true">›</span>
+      <span aria-current="page">The plan</span>
+    </nav>
+
+    <!-- Simple full-width page (no left rail, no section viewer) -- used for the long
+         reference pages that read as one continuous document. -->
+    <main id="main-content" class="page-main" tabindex="-1">
+      <article class="docs-article">
+        <header class="docs-article__header">
+          <p class="eyebrow">Documentation</p>
+          <h1>The plan</h1>
+          <p class="docs-article__summary">A host-side toolkit for the TOPS-10 disk file structure, in the shape of `s5fs`: one dependency-free C99 binary, git-style subcommands, one mutation path, an independent checker, and a byte-fidelity correctness bar.</p>
+        </header>
+        <div class="prose">
+<p>A host-side toolkit for the <strong>TOPS-10 disk file structure</strong>, in the shape of
+<a href="https://github.com/nyxcraft/s5fs"><code>s5fs</code></a>: one dependency-free C99 binary,
+git-style subcommands, one mutation path, an independent checker, and a
+byte-fidelity correctness bar.</p>
+<p>This is the planning document, written before any code. It records what has
+already been <strong>confirmed against a real disk image</strong>, what is still assumption,
+what the s5fs architecture gives us for free, and — most importantly — the two
+places where TOPS-10 differs enough that copying s5fs would be a mistake.</p>
+<hr />
+<h2 id="1-the-name">1. The name</h2>
+<p><code>t10fs</code>. Short prefix + <code>fs</code>, matching <code>s5fs</code>; <code>T10</code>/<code>T20</code> is the conventional
+DEC shorthand, and the distinction matters because <strong>TOPS-10 and TOPS-20 are
+different filesystems</strong>, not dialects of one — a sibling <code>t20fs</code> would be a
+separate project, not a flag.</p>
+<p>Note it is a coinage. DEC called this &quot;the TOPS-10 file structure,&quot; and a
+<em>structure</em> is specifically a named set of disk units (<code>DSKB:</code>). There is no
+period short name to inherit, the way <code>s5fs</code> inherited one retroactively.</p>
+<hr />
+<h2 id="2-what-is-already-confirmed">2. What is already confirmed</h2>
+<p>Not assumed — measured, from <code>~/tops10-in-a-box/t10.dsk</code> (the SIMH RP06 that
+box boots).</p>
+<table>
+<thead>
+<tr>
+<th>fact</th>
+<th>evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Words are <strong>36-bit</strong></td>
+<td>max word value across sampled blocks is <code>777777777777</code> octal = 2³⁶−1 exactly</td>
+</tr>
+<tr>
+<td>Stored <strong>8 bytes per word, little-endian</strong>, high 28 bits zero</td>
+<td>every 8-byte group is 5 data bytes + 3 zero bytes; byte 4 always ≤ <code>0x0F</code></td>
+</tr>
+<tr>
+<td>Block = <strong>128 words = 1024 bytes</strong></td>
+<td>image is 315,187,200 bytes = 307,800 × 1024</td>
+</tr>
+<tr>
+<td>Geometry is RP06</td>
+<td>307,800 = 810 cyl × 19 trk × 20 sec</td>
+</tr>
+<tr>
+<td><strong>HOM block at block 1</strong>, duplicate at block 10</td>
+<td>both decode to <code>'HOM   '</code>, <code>'DSKB0 '</code>, <code>'DSKB  '</code></td>
+</tr>
+<tr>
+<td>Structure name is <code>DSKB</code></td>
+<td>SIXBIT in the HOM block</td>
+</tr>
+<tr>
+<td>Names are <strong>SIXBIT, 6 chars</strong>, name+ext word pairs</td>
+<td>block 306: <code>'SYSDPY'</code>,<code>'EXE%5&gt;'</code>; block 319: <code>'NETLDR'</code>,<code>'SFD&quot; Q'</code></td>
+</tr>
+<tr>
+<td>Sub-file directories exist</td>
+<td><code>.SFD</code> extension present in directory data</td>
+</tr>
+</tbody>
+</table>
+<p>That is enough to write the word layer and a read-only structure dumper on day
+one, with no further research.</p>
+<hr />
+<h2 id="3-what-is-still-assumption">3. What is still assumption</h2>
+<p>Everything below is from general knowledge of TOPS-10 and <strong>must be verified
+against monitor sources or documentation before a single field offset is
+written</strong>. This is the same discipline <code>pdp11fs.h</code> follows — it cites the 2.9BSD
+headers each constant came from.</p>
+<ul>
+<li><strong>HOM block layout</strong> — which word holds what. Only the SIXBIT identifiers and
+their positions are confirmed.</li>
+<li><strong>RIB</strong> (Retrieval Information Block) — the inode analog. Layout, and the
+encoding of retrieval pointers (the block-map equivalent).</li>
+<li><strong>SAT</strong> (Storage Allocation Table) — the free-space bitmap: where it lives,
+cluster granularity, how many SAT blocks.</li>
+<li><strong>MFD/UFD</strong> — the <code>[1,1]</code> master directory and per-PPN user directories: entry
+format beyond the name/ext pair, and how PPNs are encoded.</li>
+<li><strong>SFD nesting</strong> — how sub-file directories chain, and how deep.</li>
+<li><strong>Cluster size</strong> and how it varies by structure.</li>
+<li><strong>Monitor version drift</strong> — which of the above changed across 5.x/6.x/7.x.
+s5fs is release-agnostic because V7/2.8/2.9/2.10 share a format byte-for-byte;
+<strong>do not assume TOPS-10 gives us that for free.</strong> Establishing the span this
+covers is a research task, not a footnote.</li>
+</ul>
+<p><strong>Do not write <code>t10fs.h</code> from this document.</strong> Write it from sources, and cite
+them per constant.</p>
+<hr />
+<h2 id="4-what-ports-over-unchanged">4. What ports over unchanged</h2>
+<p>Most of the value of s5fs is architecture, and it transfers:</p>
+<ul>
+<li><strong>Exactly one mutation path.</strong> One writer core, one mutation engine, every
+front-end calling it. This is the rule that keeps front-ends from inventing
+subtly different filesystems.</li>
+<li><strong>An independent checker.</strong> <code>fsck</code> sharing no logic with the writer is what
+makes &quot;clean&quot; evidence instead of a tautology. Non-negotiable — it caught real
+bugs in s5fs.</li>
+<li><strong>Structure/encoding split.</strong> Field offsets in one header that knows nothing
+about encoding; encoding in one module that knows nothing about filesystems.</li>
+<li><strong>The test discipline.</strong> Self-contained fixtures, <code>sh</code>+coreutils only, every
+mutating flow ending in a clean check, a regression test per bug <strong>verified to
+fail against the code before the fix</strong>, mutation testing for tests not tied to
+a bug, <code>make test-san</code> because an out-of-bounds read does not fault on a normal
+build, and a corruption fuzzer.</li>
+<li><strong>CI shape.</strong> gcc + clang + macOS + sanitizers, <code>-Werror</code>, and the docs site.</li>
+<li><strong>Front-end families.</strong> <code>ls/cat/get/put/cp/mv/rm</code>, a multi-mount shell, a
+manifest/verify pair, analysis tools.</li>
+</ul>
+<p>Lift the <code>.clang-format</code>, the workflow files, <code>gh-pages/</code>, and <code>tests/fuzz.py</code>
+essentially as-is.</p>
+<hr />
+<h2 id="5-what-must-be-designed-fresh">5. What must be designed fresh</h2>
+<p>Three differences are deep enough that copying s5fs would produce something
+wrong.</p>
+<h3 id="5-1-the-word-layer-replaces-the-byte-order-layer">5.1 The word layer replaces the byte-order layer</h3>
+<p><code>s5endian</code> works because s5fs is byte-addressed and only the <em>order</em> of bytes
+varies. PDP-10 files are sequences of 36-bit words, which do not tile onto 8-bit
+bytes. The bottom layer is therefore <strong>word packing</strong>, not byte order — a bigger
+abstraction and the first thing to build.</p>
+<p>Confirmed for this image: one word per 64-bit little-endian container. But other
+packings exist in the wild (five 7-bit bytes plus a spare bit; &quot;core dump&quot;
+format; 36 bits packed densely), and tape images differ from disk images. The
+layer should be pluggable from the start, exactly as <code>s5_codec</code> is:</p>
+<pre><code class="language-c">typedef struct {
+        const char *name;
+        uint64_t (*get36)(const uint8_t *);
+        void     (*put36)(uint8_t *, uint64_t);
+        size_t   stride;        /* bytes consumed per word */
+} t10_pack;
+</code></pre>
+<p><code>uint64_t</code> throughout, masked to 36 bits. <strong>Never a host integer laid over
+image bytes</strong> — the s5fs invariant, and it matters more here, not less.</p>
+<p>SIXBIT decode/encode belongs one layer up, with the structure, not in the packer.</p>
+<h3 id="5-2-free-space-is-a-bitmap-not-a-chained-list">5.2 Free space is a bitmap, not a chained list</h3>
+<p>The SAT replaces the chained free list. This is <strong>simpler and better</strong>:</p>
+<ul>
+<li>No <code>alloc</code>/<code>bfree</code> LIFO cache, no chain blocks, no rotational interleave.</li>
+<li>Freeing a block no longer overwrites it with chain data — so the reason
+<code>scavenge</code> is so limited on s5fs <em>disappears</em>. Recovery of deleted files is
+genuinely more feasible here, and worth designing for rather than
+retro-fitting.</li>
+<li>The checker's job changes: compare a computed bitmap against the stored SAT,
+rather than walking a chain and proving a partition into three sets.</li>
+</ul>
+<p>Do not port <code>allocator.md</code>'s design. Port its <em>documentation habit</em>.</p>
+<h3 id="5-3-directories-are-a-two-level-ppn-scheme-not-a-general-tree">5.3 Directories are a two-level PPN scheme, not a general tree</h3>
+<p>MFD (<code>[1,1]</code>) → UFD per PPN → optional SFD nesting. Consequences:</p>
+<ul>
+<li>No <code>namei</code> walking arbitrary depth; path resolution is <code>[p,pn]</code> plus a name,
+with SFDs as a bounded extension.</li>
+<li>The recursive-walker cycle guards that s5fs needed may be unnecessary — but
+<strong>verify that before omitting them</strong>. s5fs learned that the hard way: four
+commands segfaulted on a cyclic image, and <code>fsck -p</code> could <em>create</em> the cycle.</li>
+<li>File identity is <code>name.ext</code> in SIXBIT — 6+3 characters. The s5fs lesson
+applies directly: <strong>refuse a name the format cannot represent; never
+truncate.</strong> Silent truncation there produced duplicate directory entries on an
+image <code>fsck</code> called clean.</li>
+<li>No inode/RIB is shared the way a Unix inode is, so hard links have no direct
+analog. Check what <code>.SFD</code> and multiple directory entries actually imply before
+designing link counting.</li>
+</ul>
+<hr />
+<h2 id="6-the-oracle">6. The oracle</h2>
+<p>Better than s5fs had at the same stage.</p>
+<p><code>~/tops10-in-a-box</code> is a <strong>running TOPS-10</strong> under SIMH with a real 300 MB RP06
+(<code>t10.dsk</code>). That gives all three levels of evidence s5fs defines:</p>
+<ol>
+<li><strong>Byte-identical</strong> — build a structure with <code>t10fs</code>, build the same one under
+the real monitor, <code>cmp</code>.</li>
+<li><strong>Accepted by native tools</strong> — let TOPS-10's own <code>DSKLST</code>/<code>CHKDSK</code> (or the
+period equivalent, to be confirmed) validate what we write, and let the
+monitor mount it.</li>
+<li><strong>Self-consistent</strong> — round-trips and a clean internal check.</li>
+</ol>
+<p>The immediate win: level 3 and a read-only reader can be validated against a
+real image <em>today</em>, before writing a single byte of writer code.</p>
+<p><strong>Copyright:</strong> the same rule as s5fs. The TOPS-10 distribution, the disk image,
+and monitor sources are usable locally for validation and <strong>must never be
+committed</strong>. <code>t10fs</code> is clean, original C. Fixtures are built by the test suite,
+never copied out of the image.</p>
+<hr />
+<h2 id="7-phasing">7. Phasing</h2>
+<p>Each phase ends somewhere useful, and nothing is written before it can be
+validated.</p>
+<table>
+<thead>
+<tr>
+<th>phase</th>
+<th>deliverable</th>
+<th>validated by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>0</strong></td>
+<td>repo, <code>.clang-format</code>, CI, docs site, <code>make test</code> skeleton</td>
+<td>CI green on an empty suite</td>
+</tr>
+<tr>
+<td><strong>1</strong></td>
+<td>word-packing layer + SIXBIT</td>
+<td>round-trip every word of <code>t10.dsk</code> byte-for-byte</td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td>structure constants from <strong>sources</strong>, cited per field</td>
+<td>HOM block decodes to known values</td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td>read-only reader: HOM, SAT, MFD/UFD, RIB, file read</td>
+<td>list and extract files from <code>t10.dsk</code>, compare against the same files read under the monitor</td>
+</tr>
+<tr>
+<td><strong>4</strong></td>
+<td><code>t10fs check</code> — independent checker</td>
+<td>clean on <code>t10.dsk</code>; flags injected corruption</td>
+</tr>
+<tr>
+<td><strong>5</strong></td>
+<td>analysis + <code>manifest</code>/<code>verify</code> + fuzzer</td>
+<td>fuzz the reader under ASan/UBSan</td>
+</tr>
+<tr>
+<td><strong>6</strong></td>
+<td>writer core, then the mutation engine</td>
+<td>every mutating flow ends <code>check</code> clean</td>
+</tr>
+<tr>
+<td><strong>7</strong></td>
+<td>front-ends: file commands, shell, tape/container formats</td>
+<td>round-trips compare bytes</td>
+</tr>
+<tr>
+<td><strong>8</strong></td>
+<td>native-tool interop</td>
+<td>the monitor mounts what we wrote</td>
+</tr>
+</tbody>
+</table>
+<p>Phases 1–5 are entirely read-only and carry no risk to the reference image.
+<strong>Work on a copy regardless.</strong></p>
+<hr />
+<h2 id="8-scope-boundaries-decide-now-revisit-never">8. Scope boundaries (decide now, revisit never)</h2>
+<ul>
+<li><strong>TOPS-10 only.</strong> TOPS-20 is a different filesystem; if it is wanted, it is
+<code>t20fs</code>, a separate project. The user already has <code>tops20-oracle</code> for that
+world.</li>
+<li><strong>Disk structures</strong>, not DECtape and not tape archive formats — those are
+front-ends to add later, not the core.</li>
+<li><strong>One structure per image</strong> to begin with. Multi-unit structures (a structure
+spanning several drives) are a real TOPS-10 feature and a real complication;
+defer deliberately and say so.</li>
+<li><strong>The monitor version span is an open question</strong> (§3), not an assumed &quot;covers
+everything&quot; the way s5fs legitimately claims.</li>
+</ul>
+<hr />
+<h2 id="9-first-moves">9. First moves</h2>
+<ol>
+<li><code>git init</code>; copy <code>.clang-format</code>, <code>.github/workflows/</code>, <code>gh-pages/</code>,
+<code>tests/fuzz.py</code> from <code>s5fs</code> and strip them to a skeleton.</li>
+<li>Write the word layer (§5.1) and prove it: read all 307,800 blocks of a
+<strong>copy</strong> of <code>t10.dsk</code>, re-encode, and <code>cmp</code> against the original. If that is
+not byte-identical, nothing above it can be trusted.</li>
+<li>Write a <code>dump</code> subcommand that prints a block as words, octal, and SIXBIT.
+It is the tool every later phase is debugged with.</li>
+<li><em>Then</em> go find the sources for §3, and only then write the structure header.</li>
+</ol>
+<hr />
+<h2 id="10-the-lessons-worth-carrying-not-just-the-code">10. The lessons worth carrying, not just the code</h2>
+<p>From s5fs's review history — every one of these was a real bug, found late:</p>
+<ul>
+<li><strong>Refuse what the format cannot represent.</strong> Never truncate a name, a path, or
+a count. Truncation produced duplicate entries, unreachable files, and a
+&quot;clean&quot; checker.</li>
+<li><strong>Bound every value that comes off the disk before using it as an index.</strong> A
+count read from a record indexed a fixed array; a corrupt one walked off it.</li>
+<li><strong>One definition of any layout arithmetic.</strong> The block-map ladder was
+open-coded in four readers and three had it wrong — silently corrupting every
+file past 8 MB while the checker stayed clean.</li>
+<li><strong>A tool that reports success while destroying data is worse than one that
+crashes.</strong> <code>boot</code> printed a reassuring warning and overwrote the superblock.</li>
+<li><strong>Verify a test against the broken code</strong>, or it is decoration. Three tests
+passed for the wrong reason: one vacuous on macOS, one misreading a sanitizer
+exit code, one baking in a timezone.</li>
+<li><strong>An out-of-bounds read does not fault on a normal build.</strong> Sanitizers are not
+optional for a parser of untrusted input, and <code>abort_on_error</code> matters.</li>
+</ul>
+
+        </div>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <p>© 2026 Nicholas J. Kisseberth · <a href="../index.html">t10fs</a> · <a href="https://github.com/nyxcraft/t10fs">License</a></p>
+      <p class="site-footer__attr">Software Architecture, Design &amp; Engineering by Nicholas J. Kisseberth.</p>
+    </footer>
+  </div>
+</body>
+</html>

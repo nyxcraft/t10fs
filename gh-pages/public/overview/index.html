@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overview | t10fs</title>
+  <meta name="description" content="Host tools for the TOPS-10 disk file structure — the filesystem a PDP-10 ran, read on a machine that has never heard of a 36-bit word.">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="site-doc">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="page-shell">
+    <header class="site-header site-header--compact">
+      <a class="brand" href="../index.html">
+        <img class="brand__icon" src="../assets/logo-t10fs.svg" alt="" aria-hidden="true">
+        <span class="brand__name">t10fs</span><span class="brand__badge">all 8 phases done</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary">
+        <a href="index.html">Overview</a>
+        <a href="../design/index.html">Design</a>
+        <a href="../roadmap/index.html">Roadmap</a>
+        <a href="https://github.com/nyxcraft/t10fs">GitHub</a>
+      </nav>
+    </header>
+
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="../index.html">Home</a>
+      <span class="breadcrumbs__sep" aria-hidden="true">›</span>
+      <span aria-current="page">Overview</span>
+    </nav>
+
+    <!-- Simple full-width page (no left rail, no section viewer) -- used for the long
+         reference pages that read as one continuous document. -->
+    <main id="main-content" class="page-main" tabindex="-1">
+      <article class="docs-article">
+        <header class="docs-article__header">
+          <p class="eyebrow">Documentation</p>
+          <h1>Overview</h1>
+          <p class="docs-article__summary">Host tools for the TOPS-10 disk file structure — the filesystem a PDP-10 ran, read on a machine that has never heard of a 36-bit word.</p>
+        </header>
+        <div class="prose">
+<p>Host tools for the <strong>TOPS-10 disk file structure</strong> — the filesystem a PDP-10
+ran, read on a machine that has never heard of a 36-bit word.</p>
+<blockquote>
+<p><strong>Status: all 8 phases done.</strong> The word layer is proven byte-for-byte against
+three real structures, the reader lists and extracts, <code>check</code> is an independent
+checker that shares no code with it, and <code>write.c</code> is the one path that
+mutates. <code>mkfs</code> builds a structure from nothing that TOPS-10 boots to a command
+prompt, and <code>make prove</code> hands that structure to DSKRAT — DEC's own file-system
+checker — and to the monitor's own allocator. Every field offset is transcribed
+from the TOPS-10 7.04 monitor source with a citation
+(<a href="../sources/index.html">sources</a>). See <a href="../roadmap/index.html">the roadmap</a>,
+<a href="../validation/index.html">validation</a> and <a href="../plan/index.html">PLAN.md</a>.</p>
+</blockquote>
+<pre><code class="language-console">$ t10fs info t10.dsk
+file          t10.dsk
+size          315187200 bytes
+packing       le64 (confirmed) -- one word per 64-bit little-endian container (SIMH disk images)
+word          36 bits, 1 word per 8 bytes
+block         128 words = 1024 bytes
+blocks        307800
+words         39398400
+block 1 word 0  505755000000 = SIXBIT |HOM   |  (looks like a TOPS-10 HOM block -- a hint, not a verdict)
+
+$ t10fs dump t10.dsk 1
+block 1 of t10.dsk (le64, 128 words)
+    0  505755000000  505755,,000000  |HOM   |  |Q&gt;h..|
+    1  446353422000  446353,,422000  |DSKB0 |  |IN\$.|
+      *  (zero words)
+    4  446353420000  446353,,420000  |DSKB  |  |IN\ .|
+</code></pre>
+<h2 id="why-a-separate-project">Why a separate project</h2>
+<p>TOPS-10 and TOPS-20 are different filesystems, not dialects of one, and neither
+is a Unix filesystem. Three differences run deep enough that they shape the
+architecture rather than fitting inside it:</p>
+<ul>
+<li><strong>A word is 36 bits and does not tile onto bytes.</strong> The bottom layer is
+therefore <em>word packing</em>, not byte order — a bigger abstraction than a
+byte-addressed filesystem needs, and the first thing built.</li>
+<li><strong>Free space is a bitmap (the SAT), not a chained free list.</strong> Freeing a block
+does not overwrite it with chain data, so recovering deleted files is
+genuinely feasible here rather than nearly impossible.</li>
+<li><strong>Directories are a two-level PPN scheme</strong>, <code>[p,pn]</code> plus a name with bounded
+sub-directory nesting, not a general tree walked by <code>namei</code>.</li>
+</ul>
+<h2 id="commands">Commands</h2>
+<table>
+<thead>
+<tr>
+<th>command</th>
+<th>what it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>t10fs info</code></td>
+<td>describe an image at the word layer: size, packing, blocks, words</td>
+</tr>
+<tr>
+<td><code>t10fs dump</code></td>
+<td>print blocks as 36-bit words — octal, halfwords, SIXBIT, 7-bit ASCII</td>
+</tr>
+<tr>
+<td><code>t10fs packings</code></td>
+<td>the word packings, and how well each one is established</td>
+</tr>
+<tr>
+<td><code>t10fs repack</code></td>
+<td>rewrite an image word for word in another packing</td>
+</tr>
+<tr>
+<td><code>t10fs sixbit</code></td>
+<td>encode and decode SIXBIT / 7-bit ASCII, with no image involved</td>
+</tr>
+<tr>
+<td><code>t10fs poke</code></td>
+<td>write words into an image — word level, destructive, structure-blind</td>
+</tr>
+<tr>
+<td><code>t10fs ls</code></td>
+<td>list the MFD, or a directory: <code>ls img '[1,4]'</code> or <code>'[10,7,MON]'</code></td>
+</tr>
+<tr>
+<td><code>t10fs cat</code></td>
+<td>print a file as text</td>
+</tr>
+<tr>
+<td><code>t10fs get</code></td>
+<td>copy a file out to the host</td>
+</tr>
+<tr>
+<td><code>t10fs free</code></td>
+<td>storage allocation summary, from the SAT</td>
+</tr>
+<tr>
+<td><code>t10fs check</code></td>
+<td>check a structure — shares no code with the reader</td>
+</tr>
+<tr>
+<td><code>t10fs manifest</code></td>
+<td>fingerprint a structure: one line per file, with a checksum</td>
+</tr>
+<tr>
+<td><code>t10fs verify</code></td>
+<td>diff a structure against a manifest</td>
+</tr>
+<tr>
+<td><code>t10fs put</code></td>
+<td>write a host file into a directory — <strong>destructive</strong></td>
+</tr>
+<tr>
+<td><code>t10fs del</code></td>
+<td>remove a file from a directory — <code>rm</code> is the same command — <strong>destructive</strong></td>
+</tr>
+<tr>
+<td><code>t10fs cp</code></td>
+<td>copy a file within the structure — <strong>destructive</strong></td>
+</tr>
+<tr>
+<td><code>t10fs mv</code></td>
+<td>rename a file, or move it between directories — <strong>destructive</strong></td>
+</tr>
+<tr>
+<td><code>t10fs mkdir</code></td>
+<td>make a UFD or an SFD — <strong>destructive</strong></td>
+</tr>
+<tr>
+<td><code>t10fs mkfs</code></td>
+<td>create a file structure — TOPS-10 calls it REFRESH — <strong>destructive</strong></td>
+</tr>
+<tr>
+<td><code>t10fs mkboot</code></td>
+<td>copy a boot chain into a structure so SIMH will start it — <strong>destructive</strong></td>
+</tr>
+<tr>
+<td><code>t10fs shell</code></td>
+<td>interactive explorer — read-only unless <code>-w</code></td>
+</tr>
+<tr>
+<td><code>t10fs tape</code></td>
+<td>SIMH <code>.tap</code> record framing — the container, not the archive</td>
+</tr>
+<tr>
+<td><code>t10fs saveset</code></td>
+<td>list or extract a DEC BACKUP save set</td>
+</tr>
+<tr>
+<td><code>t10fs save</code></td>
+<td>write a BACKUP save set onto a <code>.tap</code> image</td>
+</tr>
+<tr>
+<td><code>t10fs cksum</code></td>
+<td>the folded checksum a retrieval pointer carries</td>
+</tr>
+</tbody>
+</table>
+<p>Directories nest: <code>[p,pn]</code> is a user file directory and <code>[p,pn,SUB,DEEPER]</code> is a
+sub-file directory under it, up to the monitor's own limit of five. On the
+reference structure that is 138 SFDs holding <strong>1,524 files</strong> — nearly twice again
+what the top-level directories hold.</p>
+<p>A structure may span several units, each a separate file. Give the extra ones
+with <code>-u</code>, in any order — every unit's HOM block says which logical unit it is:</p>
+<pre><code class="language-console">$ t10fs ls -p dbd9 -u DSKB1.dsk DSKB0.dsk '[1,4]'
+</code></pre>
+<p>Run any of them with no arguments for its own usage.</p>
+<h3 id="manifest-verify">Manifest / verify</h3>
+<pre><code class="language-console">$ t10fs manifest [-p packing] [-B words] [-u unit]... image [[p,pn,sfd...]]
+$ t10fs verify   [-p packing] [-B words] [-u unit]... image manifest
+</code></pre>
+<p><code>manifest</code> prints one line per directory and file — type, length in words,
+blocks allocated, a checksum of the contents, and the name in the same
+<code>[p,pn,sfd]NAME.EXT</code> syntax the other commands parse:</p>
+<pre><code># t10fs manifest 1
+# structure DSKB, 1 unit, 307800 blocks per unit, 128 words per block
+# type words blocks cksum path
+d 128 40 - [1,1]
+f 1843 20 cd593d86 [1,2]1.FOR
+f 1024 20 3b7f0e51 [10,7,MON]COMMOD.MAC
+</code></pre>
+<p><code>verify</code> walks a second structure and reports what differs — <code>!</code> changed, <code>+</code>
+only in the image, <code>-</code> only in the manifest — and exits non-zero if anything
+did. It compares type and length and checksum; it deliberately does <strong>not</strong>
+compare the block count, because how many blocks a file occupies is a property
+of the pack's geometry rather than of the file.</p>
+<p>Lines come out sorted by path, so two manifests can be compared with plain
+<code>diff</code> — which is the useful thing after letting a monitor run against a copy of
+a structure and asking what it touched.</p>
+<h3 id="writing">Writing</h3>
+<pre><code class="language-console">$ t10fs put [-p packing] [-P packing] [-B words] [-u unit]... [-a] \
+            image [p,pn]NAME.EXT hostfile
+$ t10fs del [-p packing] [-B words] [-u unit]... image [p,pn]NAME.EXT
+</code></pre>
+<p><strong>These change the image. Work on a copy.</strong> <code>t10fs</code> will refuse to open an image
+for writing that another process already has open — writing to a pack an emulator
+has attached corrupts it, and SIMH takes no lock, so the only available signal is
+that somebody else holds the file. Compared by device and inode, overridable with
+<code>T10FS_IGNORE_INUSE=1</code>, and reading is never blocked.</p>
+<p>Every store goes through
+<code>src/write.c</code>, which is the only code in the project that writes to a structure;
+<code>poke</code> is not an exception, because it writes <em>words</em> and knows nothing about
+files.</p>
+<p><code>put</code> writes a file with a primary and a redundant RIB, as the monitor does,
+allocates from the SAT with the RIB on a super-cluster boundary — a directory
+entry is a compressed file pointer, which is a super-cluster index, so a RIB
+anywhere else cannot be named — and computes each retrieval pointer's checksum.
+<code>del</code> frees the clusters and clears the entry; it does <strong>not</strong> overwrite the
+blocks, so the traces a later scavenger would want survive.</p>
+<p>All three of those limits are gone: a file straddles units when it has to, is
+broken into extents when the free space is fragmented, and chains up to eight
+RIBs to describe them. Structures, UFDs and SFDs are created — by <code>mkfs</code> and
+<code>mkdir</code>.</p>
+<p>A directory grows too, one cluster at a time, so a UFD is not capped at the 512
+entries its first cluster holds. TOPS-10 grades that one: <code>make prove</code> fills a
+directory past its slack, then has the monitor read an entry out of the block the
+growth added, create a file in it, and — in a second directory left exactly full —
+extend one itself, so DEC's software and this writer each have to accept the
+other's work.</p>
+<p>What it still will not do, refusing by name rather than half-doing it: describe a
+file that needs more than 616 extents, and grow a directory whose RIB already
+chains. Both refuse with the number they refused at, and a refusal leaves the
+structure exactly as it was — the directory entry is written last, so a file that
+failed partway through never existed.</p>
+<h3 id="the-shell">The shell</h3>
+<pre><code class="language-console">$ t10fs shell [-p packing] [-B words] [-u unit]... [-w] image
+DSKB, 1 unit.  `help` lists the commands.
+[1,1]&gt; cd [10,7,MON]
+[10,7,MON]&gt; ls -l COMMOD.MAC
+COMMOD.MAC      25182 words     200 blocks      RIB 10350
+[10,7,MON]&gt; quit
+</code></pre>
+<p><code>cd</code>, <code>ls</code>, <code>pwd</code>, <code>type</code>, <code>free</code>, and — with <code>-w</code> — <code>rm</code> and <code>mv</code>. It reads
+commands from standard input, so it scripts, which is also what makes it
+testable. <strong>Read-only unless <code>-w</code></strong>: an explorer is what you point at a
+structure you do not trust.</p>
+<h3 id="tapes">Tapes</h3>
+<pre><code class="language-console">$ t10fs tape ~/tops10-in-a-box/bk.tap
+6 records, 1 tape mark, 16320 bytes of data
+record length 2720 = 544 core words
+</code></pre>
+<p>The <strong>container</strong> layer: SIMH <code>.tap</code> framing, with the leading and trailing
+lengths checked against each other. The default packing is <code>core</code>, five frames
+per word, because that is the magtape convention and <code>le64</code> is a disk-image
+container.</p>
+<p>The <strong>archive</strong> layer over it is <code>t10fs saveset</code>, which reads DEC BACKUP save
+sets — the same line <code>image.c</code> and <code>structure.c</code> draw on the disk side:</p>
+<pre><code class="language-console">$ t10fs saveset bk.tap
+DSK:[1,2]COMMON.EMP                           548 words
+DSK:[1,2]LOCAL.MAC                            935 words
+2 files in 1 save set
+$ t10fs saveset -x out bk.tap        # or -a for the 7-bit ASCII reading
+</code></pre>
+<p><code>t10fs save</code> writes one, from files on a structure:</p>
+<pre><code class="language-console">$ t10fs save t10.dsk out.tap '[1,2]COMMON.EMP' '[1,2]LOCAL.MAC'
+</code></pre>
+<p>Everything both commands know comes from <a href="https://github.com/nyxcraft/t10fs/blob/main/src/backup.h"><code>src/backup.h</code></a>, a
+transcription of the format specification BACKUP carries in its own source —
+which is on the reference structure, and was read off it with this project's own
+reader. Record for record, a tape <code>t10fs</code> writes matches one another implementation wrote (<code>bk.tap</code>, whose header says <code>LINUX</code>): the
+whole <code>O$NAME</code> block word-for-word, <code>G$SIZ</code> and <code>G$LND</code> exactly, and the only
+differences are the ones that should differ — we compute checksums where the
+sample tape sets <code>GF$NCH</code> to say it has none.</p>
+<h3 id="common-options">Common options</h3>
+<p><code>-p &lt;packing&gt;</code> selects the word packing (default <code>le64</code>, which is what SIMH disk
+images use). <code>-B &lt;words&gt;</code> sets the words per block (default 128). A word value
+on the command line is <strong>octal by default</strong> — this is a PDP-10 — with <code>0x</code> for
+hex, <code>d:</code> for decimal, <code>lh,,rh</code> for the two 18-bit halves, and <code>sixbit:NAME</code> or
+<code>ascii:HELLO</code> for text.</p>
+<h2 id="build">Build</h2>
+<pre><code class="language-console">$ make                  # bin/t10fs, no dependencies beyond C99 + POSIX
+$ make test             # the regression suite (sh + coreutils)
+$ make test-san         # the same suite under ASan + UBSan
+$ sh tests/mutants.sh   # break the code on purpose; every mutant must be killed
+$ make fuzz             # optional corruption fuzzer (needs python3)
+</code></pre>
+<h2 id="what-is-proven-and-what-is-only-claimed">What is proven, and what is only claimed</h2>
+<p>This project's whole discipline is keeping those two apart.</p>
+<p><strong>Proven.</strong> Every one of the 39,398,400 words of a real 300 MB RP06 structure
+decodes and re-encodes byte-for-byte identically, and survives a round trip
+through a packing with a different stride:</p>
+<pre><code class="language-console">$ make oracle IMAGE=~/tops10-in-a-box/t10.dsk
+IDENTICAL: the word layer round-trips the real structure
+IDENTICAL: cross-packing round trip
+</code></pre>
+<p>That is a stronger result than it looks: because <code>put()</code> masks to 36 bits, byte
+identity over the whole image also proves that nothing anywhere in it sets the
+28 bits outside the word.</p>
+<p><strong>Measured, not assumed.</strong> Words are 36 bits, stored one per 8-byte
+little-endian container; a block is 128 words; the HOM block is at block 1 with
+a duplicate at block 10; names are SIXBIT. See
+<a href="../on-disk-format/index.html">docs/on-disk-format.md</a>, which lists the evidence for
+each.</p>
+<p><strong>Sourced, and checked against the artifact.</strong> Every field offset in
+<a href="https://github.com/nyxcraft/t10fs/blob/main/src/t10fs.h"><code>src/t10fs.h</code></a> is transcribed from <code>COMMOD.MAC</code> of the TOPS-10 7.04
+monitor, in octal as the source writes it, with the monitor's own symbol named
+and a marker saying whether the field has actually been seen decoding correctly
+on a real structure. See <a href="../sources/index.html">docs/sources.md</a>.</p>
+<p>Some of those checks are arithmetic rather than eyeball: <code>HOMSCU</code>×<code>HOMBSC</code> =
+307,800, the image's exact block count; <code>HOMHOM</code> predicts the HOM copies at
+blocks 1 and 10, where a full scan finds them; and the HOM block's own pointers
+lead to blocks that decode as the RIBs for <code>SAT.SYS</code> and <code>[1,1].UFD</code>.</p>
+<p><strong>Read on six independent packs, from three sources, in two container packings.</strong>
+Three SIMH <code>le64</code> images from two TOPS-10 builds, and three KLH10 <code>dbd9</code> images
+from a third party — including one, <code>tsu</code>, written by one emulator and stored in
+another's packing, which reads end to end. The remaining two are a real two-unit
+structure, and they found two bugs rather than passing quietly; both are written
+up in <a href="../validation/index.html">validation</a>.</p>
+<p><strong>One artifact was manufactured.</strong> Multi-RIB files exist nowhere in six sample
+structures, so the SAT of a copy was rewritten to leave only isolated free
+clusters and TOPS-10 was booted under SIMH to write one. It decoded correctly —
+and exposed a bug every sample had hidden: TOPS-10 writes a <em>redundant copy</em> of
+every RIB out of the file's own blocks. See <a href="../validation/index.html">validation</a>.</p>
+<p><strong>Checked independently.</strong> <code>t10fs check</code> walks the structure without using the
+reader's code at all, so a clean check is evidence rather than the reader
+agreeing with itself. All six samples pass; on three the files account for every
+cluster the SAT calls in use. It found two bugs in itself and one in the test
+fixture on its first run against a real disk.</p>
+<p>That independence has a limit worth stating: both readers derive the SAT
+geometry from the same monitor routine, and both inherited the same missing
+bound from it — a bug the corruption fuzzer found, not the second
+implementation. A second reading catches a wrong reading; it cannot catch what
+the source never says.</p>
+<p><strong>And checked against TOPS-10's own checker.</strong> <code>DSKRAT</code> is on the reference
+structure; run under the monitor, it agrees with <code>t10fs check</code> on a clean copy —
+and on a deliberately damaged one it names the same two files, the same clusters
+and the same blocks, with the same counts in all three of its categories. Two
+checkers with nothing in common but the disk. See
+<a href="../validation/index.html#level-2--tops-10s-own-checker-agrees">validation</a>.</p>
+<p><strong>Fingerprinted, and the fingerprint is of the filesystem rather than the file.</strong>
+<code>t10fs manifest</code> records every file's name, length and content checksum; <code>verify</code>
+diffs a structure against one. The checksum is over 36-bit <strong>words</strong>, not bytes,
+because <code>repack</code> rewrites every byte of an image and no word of it — so a
+manifest taken from an <code>le64</code> image verifies clean against the same structure in
+<code>dbd9</code> or <code>core</code>, and <code>make oracle</code> proves that over all 3,312 files and
+directories of the reference pack. One changed word anywhere in 300 MB is
+reported, by name:</p>
+<pre><code class="language-console">$ t10fs verify t10.dsk ref.mf
+! [10,7,SPEAR]SPRRET.EXE (contents differ)
+1 difference
+</code></pre>
+<p><strong>Written, and checked by something that shares no code with the writer.</strong>
+<code>t10fs put</code> and <code>t10fs del</code> go through one mutation path, and every mutating
+flow in the suite ends with <code>t10fs check</code> clean — which means something, because
+<code>cmd_check.c</code> re-derives the format from <code>t10fs.h</code> and calls neither the reader
+nor the writer.</p>
+<p><strong>The retrieval pointer checksum, settled.</strong> For four phases nothing here
+verified it: <code>COMMOD.MAC</code> describes a checksum without saying how it is
+computed, and guessing was refused. <code>FILIO.MAC</code>'s <code>CHKST1</code> turns out to compute
+a <em>folded</em> checksum whose width is the size field of the structure's own
+<code>HOMCKP</code>, over the first <strong>data</strong> word a pointer covers. Transcribed and then
+measured: <strong>666 of 666 retrieval pointers on the reference pack agree</strong>, once
+the 160 files carrying the monitor's own <code>RIPABC</code> &quot;always bad checksum&quot; bit are
+excluded. <code>check</code> now verifies it — which is what holds the writer to the format
+rather than to its own opinion.</p>
+<p><strong>And TOPS-10 itself reads what it writes.</strong> <code>make interop</code> writes a file with
+<code>t10fs put</code>, boots the monitor on a copy of the structure under SIMH, and asks
+it: <code>TYPE</code> prints the file, <code>DIRECT</code> lists it, <code>COPY</code> makes the monitor's own
+copy of it — which means walking our RIB, our retrieval pointers and our
+checksums — and <code>DSKRAT</code>, TOPS-10's own checker, finds nothing wrong with the
+structure. Reading the monitor's copy back with <code>t10fs</code> gives our file:</p>
+<pre><code>TENFS   TXT     1  &lt;057&gt;   10-Aug-26    DSKB:   [1,2]
+TENFS2  TXT     1  &lt;057&gt;   10-Aug-26
+  Total of 2 blocks in 2 files on DSKB: [1,2]
+</code></pre>
+<p>The first line is ours and the second is the monitor's own copy of it; they are
+indistinguishable in a listing. That is the honest limit of the claim — the
+files <em>interoperate</em>, they are not byte-identical to what TOPS-10 would have
+written, and <code>RIBUNI</code> still holds the APR serial of a processor that does not
+exist here. See <a href="../validation/index.html">validation</a>.</p>
+<p><strong>And a structure this creates from nothing boots it.</strong> <code>make bootable</code> runs
+<code>mkfs</code>, <code>mkdir</code>, four <code>put</code>s and <code>mkboot</code>; <code>make boot-test</code> starts the result
+under SIMH, and TOPS-10 comes up on it to a command prompt. Getting there needed
+two things no amount of reading the format would have suggested: <code>HOMPT1</code>, the
+HOM block's copy of the MFD's first retrieval pointer, which is how the monitor
+reaches <em>every</em> directory; and <code>055</code> rather than the default <code>057</code> on the files,
+because a job runs as <code>[2,5]</code> and may not read <code>[1,4]</code> otherwise.</p>
+<p><strong>And DEC's own checker passes it.</strong> <code>make prove</code> boots that pack and hands it to
+DSKRAT, TOPS-10's file-system checker: no cluster belongs to two files, no file
+owns a cluster the bitmap calls free. Then the monitor is made to allocate and
+write on it, DSKRAT is asked again, the files are read back byte-for-byte against
+the DEC originals, <code>DIRECT</code>'s size for all eighteen files is checked against a
+number computed separately, and the machine is halted and cold-booted to prove
+any of it reached the platter. The only thing DSKRAT reports is 41 clusters of
+reserved boot area that belong to no file — the same 41, by number and by extent,
+that <code>t10fs check</code> reports. Two implementations sharing no code accounting for
+the space identically. A genuine DEC-built pack carries some of these too:
+<code>dskb.dsk</code> from the 7.03 distribution has fourteen.</p>
+<p><code>t10fs packings</code> prints the same distinction for the packings themselves —
+<code>confirmed</code>, <code>corroborated</code>, <code>structural</code>, <code>unverified</code> — so a layout that has
+been matched only against another implementation, or against nothing at all, says
+so on its own rather than looking like the measured one.</p>
+<p><strong>One of those was promoted by re-reading a source this project had written
+off.</strong> The magtape core-dump layout sat at <code>corroborated</code> for a long time behind
+a note saying the bitsavers scan of the TM02/TM03 manual &quot;has not been through
+OCR&quot;, so settling it would need a real tape. The scan carries a text layer.
+<code>pdftotext -layout</code> lifts Table 2-12, <em>&quot;PDP-IO Core Dump Mode – Format Code
+0000&quot;</em>, straight out of it — five frames, <code>B0-B7 / B8-B15 / B16-B23 / B24-B31 / 0 0 0 0 B32-B35</code> — which is what the code writes, bit for bit. It is <code>confirmed</code>
+now, against the hardware that does the packing rather than against other
+people's emulators. The note claiming the evidence was unobtainable had been
+repeated in four places and never re-tested.</p>
+<p><code>dbd9</code> followed, on two grounds worth separating: DEC never defined a container
+that packs two words into nine bytes — <code>MODTBL</code> and the TM03 frame tables cover
+every mode it had — so KLH10's source is that format's specification rather than
+a second opinion on it; and a real KLH10 image, re-fetched and checked against its
+published SHA-256, round-trips byte-identically both same-packing and through
+<code>le64</code> and back, with the structure inside checking clean. <strong>Every packing is now
+<code>confirmed</code> or <code>structural</code>. Nothing is left at <code>corroborated</code> or <code>unverified</code>.</strong></p>
+<p><code>sh tests/fields.sh</code> applies the same scepticism to the per-field markers in
+<code>src/t10fs.h</code>, and found six that claimed more evidence than could exist.</p>
+<h2 id="documentation">Documentation</h2>
+<ul>
+<li><a href="../filesystem/index.html">The file structure</a> — <strong>the format itself</strong>: what is known, and a gap register of what is not</li>
+<li><a href="../design/index.html">Design</a> — the layers, the invariants, and what is out of scope</li>
+<li><a href="../word-packing/index.html">Word packing</a> — why the bottom layer is not a byte-order codec</li>
+<li><a href="../on-disk-format/index.html">On-disk format</a> — confirmed facts, observations, and what a source now settles</li>
+<li><a href="../sources/index.html">Sources</a> — where every constant comes from, and one trap worth knowing</li>
+<li><a href="../validation/index.html">Validation</a> — how correctness is established, and what has been</li>
+<li><a href="../roadmap/index.html">Roadmap</a> — the eight phases and what ends each one</li>
+<li><a href="../handoff/index.html">Handoff</a> — for whoever picks this up next</li>
+</ul>
+<h2 id="copyright">Copyright</h2>
+<p><code>t10fs</code> is clean, original C. The TOPS-10 distribution, disk images and monitor
+sources used to validate it are usable locally and <strong>are never committed here</strong>.
+Test fixtures are built by the test suite, never copied out of an image.</p>
+<p>Licensed under the terms in <a href="https://github.com/nyxcraft/t10fs/blob/main/LICENSE">LICENSE</a>.</p>
+
+        </div>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <p>© 2026 Nicholas J. Kisseberth · <a href="../index.html">t10fs</a> · <a href="https://github.com/nyxcraft/t10fs">License</a></p>
+      <p class="site-footer__attr">Software Architecture, Design &amp; Engineering by Nicholas J. Kisseberth.</p>
+    </footer>
+  </div>
+</body>
+</html>

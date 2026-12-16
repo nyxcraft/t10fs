@@ -1,0 +1,136 @@
+#!/usr/bin/expect -f
+#
+# bootable.exp -- boot a pack `make bootable` produced, and see how far it gets.
+#
+# It reports what it saw rather than asserting success, because how far this
+# goes is exactly the thing in question.  Two milestones matter:
+#
+#   BOOT V4        the front end found the boot area mkboot copied
+#   Loading from   BOOT read SYSTEM.EXE OUT OF THE FILESYSTEM t10fs built
+#
+# and then the monitor's own startup, which asks three questions of an operator
+# who is not there and answers each itself after a wait.
+#
+# It gets as far as
+#
+#   % Insufficient swapping space allocated
+#     Swapping space = 0K, memory size = 512K
+#
+# and it now reaches a monitor prompt.  Getting there took two words nobody
+# would guess from the format alone: HOMPT1, the copy of the MFD's first
+# retrieval pointer that FILFND turns into a block for EVERY directory read, and
+# the protection on the files -- 055, not the 057 default, or a job running as
+# [2,5] may not read them.
+#
+#
+# 2400, and not because the monitor is slow.  TOPS-10 asks "Why reload:",
+# "Date:" and "Startup option:" of an operator who is not there and answers each
+# itself only after a real-time wait, so the whole dialogue is minutes of
+# emulation before anything this cares about happens -- and on a loaded host, or
+# one already running another emulator, it stretches.  A run that died at 900
+# printed "no monitor prompt" for a pack that had booted twice, which is a
+# confusing way to say "your machine was busy".
+set timeout 2400
+
+#
+# A TIMEOUT MUST TAKE THE EMULATOR WITH IT.
+#
+# expect traps SIGTERM, so a wrapper's cap does not kill it by default -- and
+# even when it does, the SPAWNED emulator is a grandchild that nothing signalled
+# and that is reparented to init, still running.  One such orphan sat at 95% of
+# a core for two and a half days here and quietly stretched every later boot
+# from seven minutes to twenty-five, which was misdiagnosed as "a busy host".
+#
+# So this handles its own end of the bargain: on SIGTERM, kill the spawn first,
+# then leave.  tests/with-timeout.sh provides the cap; this makes the cap clean.
+#
+trap {
+	catch {exec kill -9 [exp_pid]}
+	puts "\n### bootable: terminated by SIGTERM -- the emulator went with it"
+	exit 124
+} SIGTERM
+
+# Expect writes the spawned process's output through as it reads it, but its own
+# puts goes to stdout, which is block-buffered when this is redirected to a file.
+# Without this the narration lands minutes after the thing it narrates, or not at
+# all if the run is cut short -- which reads as "the script never got there".
+fconfigure stdout -buffering line
+cd $env(BOOTDIR)
+proc wait_quiet {n} { expect -timeout $n { timeout {} } }
+
+spawn /usr/bin/pdp10 boot.cfg
+
+expect {
+    "BOOT>"  { }
+    timeout  { puts "\n### FAILED: no BOOT prompt -- the front end found no bootstrap"; exit 1 }
+}
+send "\r"
+expect {
+    "Loading from" { puts "\n### BOOT is reading SYSTEM.EXE from our filesystem" }
+    timeout        { puts "\n### FAILED: BOOT never loaded a monitor"; exit 1 }
+}
+expect {
+    "KS10"  { puts "\n### the monitor started" }
+    timeout { puts "\n### the monitor did not start"; exit 1 }
+}
+#
+# ANSWER THE DIALOGUE RATHER THAN WAITING IT OUT.  The monitor asks three
+# questions of an operator and answers each itself after a wait -- and that wait
+# is where boots go to die: two of four runs here sat in it for more than half an
+# hour at full CPU while two got through in five minutes, on the same pack, byte
+# for byte.  Whatever that is, it is in the timeout path, and typing the answers
+# skips it.  These are the answers the monitor gives itself.
+#
+# One expect with exp_continue rather than two in a row, because "Why reload:"
+# can come back: a bare OTHER earns "% OTHER requires a comment" and the same
+# question again.
+expect {
+    "Why reload:"     { send "OTHER t10fs boot test\r"; exp_continue }
+    "Date:"           { send "\r"; exp_continue }
+    "Time:"           { send "\r"; exp_continue }
+    "Startup option:" { send "GO\r" }
+    timeout           { puts "\n### FAILED: the startup dialogue did not finish"; exit 1 }
+}
+# THE PROMPT IS NOT PRECEDED BY A BARE NEWLINE.  The CTY pads after every CRLF
+# with a DEL -- the line really arrives as \r \r \n \177 \r \r \n \177 . --
+# so a pattern of newline-then-dot never fires and the script sits there looking
+# like the machine never came up.  Quoted rather than braced so Tcl turns \x7f
+# into the character before the regex engine sees it.
+expect {
+    -re "\n\x7f*\\."  { puts "\n### the monitor is at command level" }
+    timeout               { puts "\n### no monitor prompt -- see the timeout note above"; exit 1 }
+}
+wait_quiet 15
+send "\r"
+wait_quiet 5
+#
+# WHO OWNS THE CONSOLE DEPENDS ON WHAT WAS COPIED.  With BOOT_MIN and BOOT_USE
+# the CTY is at monitor level and these commands work.  Add BOOT_OPR and TTY.INI
+# hands it to OPR, so the same typing goes to OPR instead -- which is right for a
+# machine with real terminals and wrong for one person at an emulator.  This
+# prints what comes back rather than asserting who answered.
+#
+puts "\n===== a monitor command ====="
+send "DAYTIME\r"
+wait_quiet 12
+puts "\n===== log in ====="
+send "LOGIN 1,2\r"
+wait_quiet 25
+send "\r"
+wait_quiet 10
+puts "\n===== DIRECT, a real program, listing the directory this built ====="
+send "R DIRECT\r"
+wait_quiet 10
+send "SYS:*.EXE\r"
+wait_quiet 40
+puts "\n===== SYSTAT, another one ====="
+send "SYSTAT\r"
+wait_quiet 30
+#
+# There WAS a PIP session here, writing a file from the terminal and reading it
+# back.  It was removed: it failed on how this script typed at PIP rather than on
+# anything about the disk, and a step that can fail for reasons unrelated to what
+# it claims to test is worse than no step.  What the disk has to prove is that a
+# program loads off it and reads a directory it built, which DIRECT does.
+#
+puts "\n### boot-test finished"

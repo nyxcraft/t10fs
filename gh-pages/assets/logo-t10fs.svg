@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="t10fs">
+  <title>t10fs</title>
+  <rect x="2" y="6" width="44" height="36" rx="4" fill="#12100a" stroke="#3d3520" stroke-width="2"/>
+  <!-- a console register: two 18-bit halves, lit and unlit lamps, split at the ,, -->
+  <g fill="#ffb347">
+    <rect x="8"  y="17" width="4" height="5" rx="1"/>
+    <rect x="14" y="17" width="4" height="5" rx="1" opacity=".28"/>
+    <rect x="20" y="17" width="4" height="5" rx="1"/>
+    <rect x="28" y="17" width="4" height="5" rx="1" opacity=".28"/>
+    <rect x="34" y="17" width="4" height="5" rx="1"/>
+    <rect x="40" y="17" width="2" height="5" rx="1" opacity=".28"/>
+    <rect x="6"  y="26" width="2" height="5" rx="1" opacity=".28"/>
+    <rect x="10" y="26" width="4" height="5" rx="1"/>
+    <rect x="16" y="26" width="4" height="5" rx="1"/>
+    <rect x="22" y="26" width="2" height="5" rx="1" opacity=".28"/>
+    <rect x="28" y="26" width="4" height="5" rx="1" opacity=".28"/>
+    <rect x="34" y="26" width="4" height="5" rx="1"/>
+  </g>
+  <!-- the halfword divider: lh,,rh -->
+  <path d="M25.6 14v20" fill="none" stroke="#7dd3ff" stroke-width="1.4" stroke-linecap="round" opacity=".85"/>
+</svg>

@@ -1,0 +1,75 @@
+{
+  "site_name": "t10fs",
+  "site_tagline": "Host tools for the TOPS-10 disk file structure.",
+  "site_description": "Read the filesystem a PDP-10 ran, on a machine that has never heard of a 36-bit word. One dependency-free C99 binary, a pluggable word-packing layer proven byte-for-byte against a real 300 MB RP06 structure, and a documented refusal to write a field offset that has not been checked against a source.",
+  "github_href": "https://github.com/nyxcraft/t10fs",
+  "branch": "main",
+  "copyright": "Nicholas J. Kisseberth",
+  "copyright_year": "2026",
+  "status": "all 8 phases done",
+  "attribution": [
+    "Software Architecture, Design & Engineering by Nicholas J. Kisseberth."
+  ],
+
+  "groups": [
+    { "id": "start",     "name": "Start here" },
+    { "id": "format",    "name": "The format" },
+    { "id": "evidence",  "name": "The evidence" },
+    { "id": "reference", "name": "Reference" }
+  ],
+
+  "docs": [
+    { "slug": "overview", "source": "README.md", "template": "page", "group": "start",
+      "title": "Overview",
+      "tagline": "What it is, and every command",
+      "blurb": "The quick reference: what exists today, the full subcommand list, the option grammar, and the line between what has been proven and what is only claimed.",
+      "featured": true },
+
+    { "slug": "design", "source": "docs/design.md", "group": "start",
+      "title": "Design",
+      "tagline": "The layers and the invariants",
+      "blurb": "The layer cake, the seven rules that each cost somebody a bug once, the two rules held in reserve for code that does not exist yet, and what is deliberately out of scope.",
+      "featured": true },
+
+    { "slug": "roadmap", "source": "docs/roadmap.md", "group": "start",
+      "title": "Roadmap",
+      "tagline": "Eight phases, all of them done",
+      "blurb": "What ended each phase, what validated it, and where each one actually landed — which is not always where it was aimed. Plus the work that came after the plan ran out: a save-set writer, a bootable structure built from nothing, and DEC's own checker run against it.",
+      "featured": true },
+
+    { "slug": "word-packing", "source": "docs/word-packing.md", "group": "format",
+      "tagline": "Not a byte-order codec",
+      "blurb": "Thirty-six bits do not tile onto eight, so the bottom layer is word packing rather than byte order. The four packings, DEC's bit numbering, why SIXBIT is deliberately somewhere else, and the hardware manual that finally settled the magtape layout.",
+      "featured": true },
+
+    { "slug": "filesystem", "source": "docs/filesystem.md", "group": "format",
+      "title": "The file structure",
+      "tagline": "The format itself, and what is still unknown",
+      "blurb": "The design document: the word layer, clusters and units, the HOM block, the allocation bitmap, RIBs and retrieval pointers, directories, the four ways a block is addressed \u2014 and a gap register naming every field and structural question still open.",
+      "featured": true },
+
+    { "slug": "on-disk-format", "source": "docs/on-disk-format.md", "group": "format",
+      "tagline": "Confirmed, observed, sourced",
+      "blurb": "Kept scrupulously apart: what has been measured on a real structure, what was observed before any theory existed, and what a primary source now settles." },
+
+    { "slug": "sources", "source": "docs/sources.md", "group": "evidence",
+      "title": "Sources",
+      "tagline": "Where every constant comes from",
+      "blurb": "The citation record: the TOPS-10 7.04 monitor source that defines each on-disk offset, what it says, whether it has been checked against a real structure, the corroboration from other implementations, and the TOPS-20 tape that looks like the answer and is not.",
+      "featured": true },
+
+    { "slug": "validation", "source": "docs/validation.md", "group": "evidence",
+      "tagline": "How correctness is established",
+      "blurb": "The byte-fidelity standard, the three levels of evidence, the 39,398,400-word round trip, the mutation run that caught a test passing for the wrong reason, and DSKRAT — DEC's own checker — run against a structure this project created from nothing.",
+      "featured": true },
+
+    { "slug": "plan", "source": "PLAN.md", "template": "page", "group": "reference",
+      "title": "The plan",
+      "tagline": "Written before any code",
+      "blurb": "The planning document this project is being built to, unedited since: what was confirmed against a real image, what was still assumption, and the two places where copying s5fs would have been a mistake." },
+
+    { "slug": "handoff", "source": "HANDOFF.md", "template": "page", "group": "reference",
+      "tagline": "For the next maintainer",
+      "blurb": "What to read in what order, the shape of the tree, the things not to do — each of which has already cost somebody a day — and the known gaps stated plainly." }
+  ]
+}

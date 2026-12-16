@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The file structure | t10fs</title>
+  <meta name="description" content="What the format is, assembled from everything this project has established, with the remaining gaps named.">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="site-doc">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="page-shell">
+    <header class="site-header site-header--compact">
+      <a class="brand" href="../index.html">
+        <img class="brand__icon" src="../assets/logo-t10fs.svg" alt="" aria-hidden="true">
+        <span class="brand__name">t10fs</span><span class="brand__badge">all 8 phases done</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary">
+        <a href="../overview/index.html">Overview</a>
+        <a href="../design/index.html">Design</a>
+        <a href="../roadmap/index.html">Roadmap</a>
+        <a href="https://github.com/nyxcraft/t10fs">GitHub</a>
+      </nav>
+    </header>
+
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="../index.html">Home</a>
+      <span class="breadcrumbs__sep" aria-hidden="true">›</span>
+      <span aria-current="page">The file structure</span>
+    </nav>
+
+    <main id="main-content" class="docs-layout" tabindex="-1">
+      <aside class="docs-sidebar">
+        <p class="docs-sidebar__eyebrow">On this page</p>
+        <nav class="section-nav" aria-label="On this page">
+<ul class="section-nav__list">
+<li><a class="section-nav__link section-nav__link--l2" href="#1-the-word-and-why-it-is-the-bottom-layer">1. The word, and why it is the bottom layer</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#2-blocks-clusters-units-structures">2. Blocks, clusters, units, structures</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#3-the-hom-block-the-anchor">3. The HOM block — the anchor</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#4-space-the-sat">4. Space: the SAT</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#5-files-the-rib">5. Files: the RIB</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#5-1-retrieval-pointers">5.1 Retrieval pointers</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#5-2-the-redundant-rib">5.2 The redundant RIB</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#5-3-chained-ribs">5.3 Chained RIBs</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#6-names-and-directories">6. Names and directories</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#7-a-block-is-named-four-ways">7. A block is named four ways</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#8-the-system-files">8. The system files</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#9-booting">9. Booting</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#10-dates-protection-quotas">10. Dates, protection, quotas</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#11-the-tape-and-archive-layers">11. The tape and archive layers</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#12-the-gap-register">12. The gap register</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#12-1-fields-transcribed-but-never-exercised">12.1 Fields transcribed but never exercised</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#12-2-fields-written-but-not-independently-verified">12.2 Fields written but not independently verified</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#12-3-structural-questions-still-open">12.3 Structural questions still open</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#12-4-limits-chosen-rather-than-discovered">12.4 Limits chosen rather than discovered</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#13-traps">13. Traps</a></li>
+</ul>
+        </nav>
+      </aside>
+
+      <article class="docs-article">
+        <header class="docs-article__header">
+          <p class="eyebrow">Documentation</p>
+          <h1>The file structure</h1>
+          <p class="docs-article__summary">What the format is, assembled from everything this project has established, with the remaining gaps named.</p>
+          <p class="docs-article__source">The TOPS-10 disk file structure</p>
+        </header>
+        <div class="prose">
+<p>What the format <em>is</em>, assembled from everything this project has established, with
+the remaining gaps named. It is the document a second implementation could be
+written from — and the one that says where such an implementation would still be
+guessing.</p>
+<blockquote>
+<p><strong>This is a design document, not a specification.</strong> DEC wrote the specification
+and it is <code>COMMOD.MAC</code>. Every offset here is transcribed from the monitor source
+(<a href="../sources/index.html">sources</a>); everything <em>interpretive</em> is this project's reading,
+and the reading has been wrong before. Where a claim rests on measurement rather
+than source, it says so.</p>
+</blockquote>
+<p><strong>Evidence markers</strong>, the same ones <code>src/t10fs.h</code> and <code>t10fs packings</code> use:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>confirmed</strong></td>
+<td>measured on a real structure, or given by the manual for the hardware that produces it</td>
+</tr>
+<tr>
+<td><strong>sourced</strong></td>
+<td>transcribed from DEC's own code, and read back correctly on a real structure</td>
+</tr>
+<tr>
+<td><strong>corroborated</strong></td>
+<td>an independent implementation agrees; no artifact read</td>
+</tr>
+<tr>
+<td><strong>observed</strong></td>
+<td>measured but not explained</td>
+</tr>
+<tr>
+<td><strong>open</strong></td>
+<td>not established. Listed in §12 rather than hidden here</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="1-the-word-and-why-it-is-the-bottom-layer">1. The word, and why it is the bottom layer</h2>
+<p>A PDP-10 word is <strong>36 bits</strong>, and 36 does not divide by 8. There is no natural
+byte encoding, only conventions, and the container formats that carry PDP-10 data
+chose different ones. So the bottom layer of any implementation is <em>word packing</em>,
+not byte order — a larger abstraction than a byte-addressed filesystem needs.</p>
+<p>Bit numbering is DEC's throughout: <strong>bit 0 is the most significant</strong>, bit 35 the
+least. A word is written as two 18-bit halves, <code>lh,,rh</code>, which is exactly the
+first and last six digits of the twelve-digit octal. Values are octal because
+18 bits is six octal digits.</p>
+<p>Four packings, all now <strong>confirmed</strong> or structural
+(<a href="../word-packing/index.html">word-packing</a>):</p>
+<table>
+<thead>
+<tr>
+<th>packing</th>
+<th>layout</th>
+<th>where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>le64</code></td>
+<td>one word per 8-byte little-endian container, top 28 bits zero</td>
+<td>SIMH disk images; <code>data8</code> elsewhere</td>
+</tr>
+<tr>
+<td><code>be64</code></td>
+<td>the same container, big-endian</td>
+<td>structural — a choice, not a historical format</td>
+</tr>
+<tr>
+<td><code>core</code></td>
+<td>five tape frames per word: <code>B0-7 / B8-15 / B16-23 / B24-31 / 0 0 0 0 B32-35</code></td>
+<td>magtape core-dump mode. TM03 user guide, table 2-12</td>
+</tr>
+<tr>
+<td><code>dbd9</code></td>
+<td>two words in nine bytes, sharing byte 4</td>
+<td>KLH10 disk images</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>core</code> layout is the formatter's, not the monitor's: the driver hands over
+words and a mode number and the hardware writes the frames, so the TM03 manual is
+the primary source and <code>TM2KON.MAC</code>'s <code>MODTBL</code> only fixes the frame <em>count</em>.</p>
+<p><strong>A whole-image round trip is the test that matters.</strong> 118,195,200 words across
+three real structures re-encode byte-for-byte, which is only possible if nothing
+anywhere sets the 28 bits outside the word.</p>
+<hr />
+<h2 id="2-blocks-clusters-units-structures">2. Blocks, clusters, units, structures</h2>
+<pre><code>word ─── 36 bits
+block ── 128 words                         (1024 bytes in le64, 576 in dbd9)
+cluster ─ HOMBPC blocks                    the allocation unit
+supercluster ─ HOMBSC blocks               the RIB-placement unit
+unit ─── HOMBSC x HOMSCU blocks            one drive, one host file
+structure ─ one or more units              named by HOMSNM, identical on each
+</code></pre>
+<ul>
+<li><strong>A cluster is the unit of allocation.</strong> Ten blocks on every sample pack.</li>
+<li><strong>A super-cluster is the unit of RIB placement</strong>, and on all five sample packs
+it equals the cluster. That equality is what makes every cluster boundary a
+legal place for a RIB — which matters because a directory entry names a RIB by a
+<em>super-cluster index</em> and a RIB anywhere else cannot be named at all.</li>
+<li><strong>A unit is a whole host file</strong>; a multi-unit structure is several files given
+together, in any order, because each unit's HOM block states which logical unit
+it is.</li>
+<li><code>307,800</code> blocks is an RP06 <em>file structure</em>; the <em>drive</em> is <code>309,700</code>. The
+monitor holds five cylinders back and reaches them only in maintenance mode
+(<code>RPXKON.MAC</code>'s <code>BLKPRU</code>/<code>BLKPUM</code>). Confusing the two is a one-cylinder bug in
+any allocator.</li>
+</ul>
+<hr />
+<h2 id="3-the-hom-block-the-anchor">3. The HOM block — the anchor</h2>
+<p>Every read starts here. Block <strong>1</strong>, with a redundant copy whose location the
+block itself gives (<code>HOMHOM</code> = <code>LH,,RH</code> = primary,,secondary — 1 and 10 on every
+sample). Word 0 is SIXBIT <code>HOM   </code>; word 126 is a self-identifying code
+(<code>0707070</code>); word 127 is <code>BLKSLF</code>, the block's own number <em>within the unit</em>.</p>
+<p><strong><code>BLKSLF</code> travels with a copy.</strong> A copy of block 1 keeps the value 1, so a reader
+that treats a mismatch as corruption rejects valid copies. This was recorded as an
+unexplained observation before the source was found, and the source confirmed it.</p>
+<p>What the HOM block carries, in four groups:</p>
+<p><strong>Identity</strong> — <code>HOMNAM</code>, <code>HOMHID</code> (unit ID), <code>HOMSNM</code> (structure name),
+<code>HOMLUN</code>/<code>HOMLOG</code> (logical unit number), <code>HOMPRV</code>/<code>HOMNXT</code> (unit chain),
+<code>HOMSRC</code> (position in the <code>SYS:</code> search list).</p>
+<p><strong>Geometry</strong> — <code>HOMBPC</code>, <code>HOMBSC</code>, <code>HOMSCU</code>, <code>HOMSPU</code> (SAT blocks per unit).
+<code>HOMSCU × HOMBSC</code> must equal the unit's block count: an independent arithmetic
+check that the layout was read correctly.</p>
+<p><strong>Retrieval-pointer format</strong> — <code>HOMCNP</code>, <code>HOMCKP</code>, <code>HOMCLP</code>: three PDP-10 <em>byte
+pointers</em>. <strong>The pointer format is not fixed by the monitor</strong> — it is written into
+each structure. See §5.</p>
+<p><strong>System-file locations</strong> — <code>HOMSAT</code>, <code>HOMHMS</code>, <code>HOMBAD</code>, <code>HOMSWP</code>, <code>HOMMFD</code>,
+<code>HOMCRS</code> and the rest of <code>HOMTAB</code>: plain block numbers within the <em>structure</em>.</p>
+<p>And one field that is easy to miss and fatal to omit:</p>
+<blockquote>
+<p><strong><code>HOMPT1</code> is a copy of the MFD's first retrieval pointer</strong>, and <code>FILFND</code> turns
+it into a block for <em>every</em> directory read. Leave it zero and the monitor
+computes block 0, every user program dies with an illegal-instruction stopcode,
+and nothing in the structure looks wrong. This cost this project a phase.</p>
+</blockquote>
+<hr />
+<h2 id="4-space-the-sat">4. Space: the SAT</h2>
+<p>Free space is a <strong>bitmap</strong>, not a chained free list — one bit per cluster, one
+meaning &quot;in use&quot;. Two consequences: recovering deleted files is genuinely feasible
+(freeing a cluster does not overwrite it), and an allocator must read the bitmap
+rather than follow a chain.</p>
+<p>The bitmap is split across <code>HOMSPU</code> blocks, and the division is the monitor's own
+arithmetic (<code>ONCMOD</code>'s <code>CMCWPS</code>):</p>
+<pre><code>clusters per SAT block   cps = (nclu - 1) / spu + 1
+words per SAT block      wps = (cps - 1) / 36 + 1
+</code></pre>
+<p><strong>Each SAT block sits at the first cluster of the region it describes.</strong> That is
+the fact that makes a swapping area placed at a region boundary look like a
+corrupt structure — and it is why <code>mkfs</code> puts the swap area mid-unit.</p>
+<p><code>SAT.SYS</code> is an ordinary file whose data blocks <em>are</em> those SAT blocks. Its first
+data pointer covers its own RIB's cluster; the rest are the SAT blocks in order,
+which is the rule both readers here and the monitor's <code>GTSRB</code> follow.</p>
+<hr />
+<h2 id="5-files-the-rib">5. Files: the RIB</h2>
+<p>A file is a <strong>Retrieval Information Block</strong> plus the data its pointers describe.
+The RIB carries identity, sizes, and the pointers.</p>
+<p><strong>Identity and metadata</strong> (all <em>sourced</em>): <code>RIBPPN</code>, <code>RIBNAM</code>, <code>RIBEXT</code> (extension
+in the left half, access date in bits 24-35), <code>RIBPRV</code> (protection 0-8, mode 9-12,
+creation time 13-23, creation date 24-35), <code>RIBSIZ</code> (length in <strong>words</strong>, a full
+36-bit count), <code>RIBALC</code> (blocks allocated, <strong>including both RIBs</strong>), <code>RIBDEV</code>,
+<code>RIBAUT</code>, <code>RIBTIM</code>, <code>RIBUFD</code>, <code>RIBEST</code>, <code>RIBSTS</code>, <code>RIBQTF</code>/<code>RIBQTO</code>.</p>
+<p>Three worth calling out:</p>
+<ul>
+<li><strong><code>RIBUFD</code></strong> names the UFD's data block. Leave it zero and individual lookups
+still work; only the monitor's <em>wildcard</em> scanner notices. Found that way.</li>
+<li><strong><code>RIBUNI</code></strong> is two fields, not one: the left half a bitmask of physical drives
+that wrote the file, the right half the processor's APR serial. <code>FILUUO</code> zeroes
+the whole word when the serial disagrees with the running machine, so a mask
+without a matching serial is discarded rather than partly believed.</li>
+<li><strong><code>RIBEST</code></strong> is the size the writing program guessed in advance, and the monitor
+reads it.</li>
+</ul>
+<h3 id="5-1-retrieval-pointers">5.1 Retrieval pointers</h3>
+<p>A pointer is one word, three fields, and <strong>the field widths come from the HOM
+block's byte pointers rather than from the format</strong>. On every sample structure:</p>
+<table>
+<thead>
+<tr>
+<th>field</th>
+<th>position</th>
+<th>width</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>cluster count</td>
+<td>bits 0-11</td>
+<td>12</td>
+</tr>
+<tr>
+<td>checksum</td>
+<td>bits 12-20</td>
+<td>9</td>
+</tr>
+<tr>
+<td>cluster address</td>
+<td>bits 21-35</td>
+<td>15</td>
+</tr>
+</tbody>
+</table>
+<p>12 + 9 + 15 = 36 — the three fields tile the word exactly, which is the check that
+the decode is right. A 15-bit cluster address at ten blocks per cluster reaches
+327,670 blocks, comfortably covering a unit's 307,800.</p>
+<p><code>RIBFIR</code> is an <strong>AOBJN pointer</strong>: left half a negative count of pointer slots,
+right half the word offset of the first. A reader must bound both against the
+block size before indexing.</p>
+<p><strong>The checksum</strong> is <code>CHKST1</code>'s folded checksum over the <em>first data word the
+pointer covers</em> — not over the pointer, and not over the whole run. <code>RIPABC</code>
+marks a pointer whose checksum is deliberately bad; <code>RIPNCK</code> (<code>RIPDIR</code> and
+<code>RIPABC</code> together) marks a directory's, which go stale the first time the monitor
+writes an entry.</p>
+<p><strong>A unit-change pointer</strong> has a zero cluster <em>count</em> and names the next unit in
+its low six bits. The discriminator is the count, <strong>not</strong> the <code>RIPNUB</code> bit —
+that bit overlaps the checksum field and so matches ordinary pointers too. A real
+file's only data pointer was skipped exactly that way.</p>
+<h3 id="5-2-the-redundant-rib">5.2 The redundant RIB</h3>
+<p>Every file has a second copy of its RIB, and <strong>nothing points at it</strong> — it is
+found by reading. Which means its position is a convention, and there are three
+legal ones, all seen:</p>
+<table>
+<thead>
+<tr>
+<th>convention</th>
+<th>where the copy sits</th>
+<th>seen in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>REFSTR</code>, sparse system files</td>
+<td>first block of a trailing cluster</td>
+<td><code>SAT.SYS</code>, <code>HOME.SYS</code> on the reference pack</td>
+</tr>
+<tr>
+<td>the monitor, ordinary files</td>
+<td>immediately after the last data block</td>
+<td><code>INITIA.EXE</code>: RIBs at offsets 0 and 53</td>
+</tr>
+<tr>
+<td><code>t10fs write.c</code></td>
+<td>end of the allocation</td>
+<td>so a directory can grow into the blocks between</td>
+</tr>
+</tbody>
+</table>
+<p>A reader must recognise a copy rather than assume a position: match the primary's
+name, extension and PPN. Change only the primary and the copy stops being
+recognised and starts being read as <em>data</em> — the file then reads back wrong at a
+point unrelated to the rename.</p>
+<p><strong>HOW THE MONITOR ITSELF GROWS A DIRECTORY</strong>, measured rather than read: a UFD
+left exactly full at 512 entries was handed to TOPS-10, which was asked to create
+a file in it. It extended the directory by <strong>one cluster</strong> and appended <strong>one
+retrieval pointer</strong> — the same shape this writer produces — and <code>RIBALC</code> came out
+at 20 blocks either way. Side by side, <code>[1,2]</code> grown here and <code>[1,5]</code> grown by the
+monitor are the same structure.</p>
+<p><code>RIBSIZ</code> was the one place they differed, and it no longer is.</p>
+<p><strong>A directory's <code>RIBSIZ</code> is a whole number of blocks.</strong> The experiment showed the
+monitor rounding up in both directions — extending <code>[1,5]</code> from 1024 to 1152, and
+writing its own three entries into a <code>[1,2]</code> this writer had left at 1040, again
+landing on 1152, the end of the block the new entry fell in rather than 1046. That
+prompted a look at the artifacts, and the rule holds without exception:</p>
+<table>
+<thead>
+<tr>
+<th>pack</th>
+<th>UFDs</th>
+<th>SFDs</th>
+<th>not a whole number of blocks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the reference RP06, 7.04</td>
+<td>16</td>
+<td>153</td>
+<td><strong>0</strong></td>
+</tr>
+<tr>
+<td><code>dskb.dsk</code>, 7.03</td>
+<td>20</td>
+<td>101</td>
+<td><strong>0</strong></td>
+</tr>
+<tr>
+<td><code>dskc.dsk</code>, 7.03</td>
+<td>12</td>
+<td>19</td>
+<td><strong>0</strong></td>
+</tr>
+</tbody>
+</table>
+<p>321 directories, two monitor versions, every one a block multiple — including the
+empty ones, which are 0. <strong>This writer now does the same</strong>, in <code>dir_extend</code> as a
+directory fills and in <code>mkfs</code> for the skeleton it lays down. Two words per entry
+was legal and read correctly on both sides; a whole block is what DEC writes, and
+there is no reason to be the only thing on the disk that does it differently.</p>
+<p>With that, the two are the same object. On the pack <code>make prove</code> builds, <code>[1,2]</code>
+grown by this writer and <code>[1,5]</code> grown by TOPS-10 agree in every structural field:</p>
+<pre><code>RIB 280 (ours): RIBSIZ 2200  RIBALC 24  data pointers 2
+RIB 290 (DEC's): RIBSIZ 2200  RIBALC 24  data pointers 2
+</code></pre>
+<p>The consequence to keep hold of: rounding brings the whole rest of the block into
+range as entry slots, so <strong>everything it exposes has to be zeroed</strong>. On a fresh
+image those words are zero anyway, which is exactly why the test dirties a block
+first — a cluster handed back and reissued is where the old contents would
+otherwise be read as entries nobody wrote.</p>
+<p><strong>A writer must not assume a position either</strong>, and this cost a bug. Growing a
+directory in <code>write.c</code> means moving the copy to the new end of the allocation and
+zeroing the block it left, because a block that still looks like one of the file's
+RIBs goes on being excluded from the file's data. That is correct for a directory
+<code>write.c</code> laid out, and wrong for every other convention in the table above: run
+against a directory whose last block held <em>entries</em>, the first version of that
+code zeroed them. So the move is conditional on there actually being a copy at the
+end — the same name/extension/PPN test a reader uses — and on it not being the
+primary. Where there is no copy to move, the new cluster is simply more directory
+and nothing is overwritten.</p>
+<h3 id="5-3-chained-ribs">5.3 Chained RIBs</h3>
+<p>One RIB holds a bounded number of pointers, so a fragmented file needs more.</p>
+<ul>
+<li><strong><code>RIBXRA</code></strong> names the next RIB: an extended-address bit, a RIB number, a unit,
+and a cluster. Decoding it as a plain block number is the classic error; on a
+single-unit structure it is even <em>usually right</em>, which is what makes it
+dangerous.</li>
+<li><strong><code>RIBFLR</code></strong> is the cumulative count of <strong>data</strong> blocks in every earlier span —
+not the cumulative allocation. <code>EXTRIB</code>/<code>GETALC</code> compute it as <code>ACCALC - 2</code>
+with <code>GETALC</code> already subtracting two per RIB.</li>
+<li><code>RIBSIZ</code> for a system file follows <code>REFSTR</code>'s <code>CMPSIZ</code> exactly:
+<code>(clusters_before_the_second_RIB × bpc − 1) × wpb</code>, computed <em>before</em> the second
+RIB is allocated.</li>
+</ul>
+<hr />
+<h2 id="6-names-and-directories">6. Names and directories</h2>
+<p>A name is <strong>SIXBIT</strong>, six characters, plus a three-character extension in a
+half-word. SIXBIT is <code>ASCII − 32</code> in six bits: no lowercase, and no <code>.</code> — which
+is why a dot in a path can only be a file's extension separator and never part of
+a directory name.</p>
+<p>A directory is identified by a <strong>PPN</strong>, <code>[project,programmer]</code>, <strong>written in
+octal wherever TOPS-10 writes one</strong>. Reading <code>[10,7]</code> as decimal opens a different
+directory, silently. This project once created <code>[12,1]</code> from a decimal literal.</p>
+<pre><code>MFD  [1,1]   lists every UFD, and lists itself
+UFD  [p,pn]  a user's directory
+SFD  [p,pn,NAME,...]   sub-file directories, nested to MAXLVL = 5
+</code></pre>
+<p><strong>A directory is a file with <code>RIPDIR</code> set</strong> in its status, and an empty one is a
+file of no words. Entries are four words: name, extension-and-pointer, and access
+data. The pointer to a file's RIB is a <strong>compressed file pointer</strong> — a
+super-cluster index, not a block number — which is the reason a RIB must sit on a
+super-cluster boundary.</p>
+<p>On the reference structure the SFDs hold 1,524 files, nearly twice what the
+top-level directories hold, so an implementation that stops at UFDs sees a third
+of the disk.</p>
+<hr />
+<h2 id="7-a-block-is-named-four-ways">7. A block is named four ways</h2>
+<p>This is the part most likely to produce a reader that is correct by accident on a
+single-unit structure and wrong on a real one. The same physical block is
+addressed differently depending on who is pointing at it:</p>
+<table>
+<thead>
+<tr>
+<th>scheme</th>
+<th>used by</th>
+<th>conversion</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>cluster within a <strong>unit</strong></td>
+<td>retrieval pointers</td>
+<td><code>× HOMBPC</code>, on the pointer's current unit</td>
+</tr>
+<tr>
+<td><strong>compressed file pointer</strong> (super-cluster index)</td>
+<td>directory entries</td>
+<td><code>× HOMBSC</code>, plus the unit from the entry</td>
+</tr>
+<tr>
+<td><code>RIBXRA</code>'s packed unit + cluster</td>
+<td>RIB chains</td>
+<td>unpack, then per-unit</td>
+</tr>
+<tr>
+<td>plain block within the <strong>structure</strong></td>
+<td><code>HOMSAT</code>, <code>HOMMFD</code>, <code>RIBUFD</code></td>
+<td>resolve across units</td>
+</tr>
+<tr>
+<td>physical cylinder/track/sector</td>
+<td>the boot chain only</td>
+<td>drive geometry</td>
+</tr>
+</tbody>
+</table>
+<p><strong>On this, <code>COMMOD.MAC</code>'s comments are not what shipped.</strong> They describe a
+structure-wide block number and a cumulative per-unit address table; <code>CFP2BK</code>,
+<code>GTSRB</code> and <code>FILIO</code> do neither. Take addressing from the code. Believing the
+comments cost this project a wrong <code>RIBXRA</code> decode.</p>
+<p>Pass a typed location, never a bare integer.</p>
+<hr />
+<h2 id="8-the-system-files">8. The system files</h2>
+<p><code>REFRESH</code> creates these, and a structure without them is one whose own SAT has no
+directory entry:</p>
+<table>
+<thead>
+<tr>
+<th>file</th>
+<th>what it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>HOME.SYS</code></td>
+<td>the home area — both HOM blocks, the BAT blocks, the obsolete ISW blocks, the boot blocks. It owns <strong>block 0</strong>, and is the one file <code>FILIO</code> lets do I/O there without a stopcode</td>
+</tr>
+<tr>
+<td><code>SAT.SYS</code></td>
+<td>the allocation bitmap, as data</td>
+</tr>
+<tr>
+<td><code>BADBLK.SYS</code></td>
+<td>the bad-block table</td>
+</tr>
+<tr>
+<td><code>SWAP.SYS</code></td>
+<td>the swapping area</td>
+</tr>
+<tr>
+<td><code>CRASH.EXE</code></td>
+<td>a memory dump, <code>HOMK4C</code> K words. No default size: <code>ONCMOD</code> asks the operator</td>
+</tr>
+<tr>
+<td><code>SNAP.SYS</code>, <code>RECOV.SYS</code></td>
+<td><strong>optional.</strong> <code>REFSTR</code> skips each unless the operator gave a block count, and zero is the count that means skip. Their absence is not a deficiency</td>
+</tr>
+</tbody>
+</table>
+<p>A <strong>BAT block</strong> sits one past each HOM block and holds the bad-region table.
+<code>mkfs</code> writes them empty, which is legal.</p>
+<hr />
+<h2 id="9-booting">9. Booting</h2>
+<p>The front end reads a bootstrap from physical blocks and then <code>BOOT</code> reads
+<code>SYS:SYSTEM.EXE</code> <em>through the filesystem</em>. Three things must be right, and only
+the first is obvious:</p>
+<ol>
+<li>A boot chain in the reserved boot area, with the HOM block's boot word pointing
+at it.</li>
+<li><strong><code>HOMPT1</code></strong> — see §3. Without it every directory read computes block 0.</li>
+<li><strong>File protection</strong> — <code>055</code>, not the <code>057</code> default. A job runs as <code>[2,5]</code> and
+may not read <code>[1,4]</code> otherwise: <code>?Lookup error 2</code>, with nothing wrong on disk.</li>
+</ol>
+<p>The boot area is marked in use in the SAT with <strong>no owning file</strong>, so DEC's own
+checker reports it as &quot;lost&quot; clusters. That is wasted space and nothing more —
+and real packs carry such clusters too: a 7.03 distribution pack has fourteen.</p>
+<hr />
+<h2 id="10-dates-protection-quotas">10. Dates, protection, quotas</h2>
+<ul>
+<li><strong>Dates</strong> are the monitor's own encoding, not an epoch offset, and <code>RIBTIM</code>
+carries a universal date-time while <code>RIBPRV</code>/<code>RIBEXT</code> carry the older split
+fields. Both are written.</li>
+<li><strong>Protection</strong> is three octal digits in <code>RIBPRV</code> bits 0-8. The MONGEN defaults
+(<code>PRVFIL</code>, <code>PRVUFD</code>, <code>MFDPRV</code>, <code>SYSPRV</code>, <code>SYRDPR</code>, <code>SYNRPR</code>) are <em>patchable at
+build time</em>, so a structure's protections are a statement about its
+installation, not about the format.</li>
+<li><strong>Quotas</strong> live in <code>RIBQTF</code>/<code>RIBQTO</code> and only for a UFD; <code>QTAINF</code> is how
+TOPS-10 spells &quot;no limit&quot;.</li>
+</ul>
+<hr />
+<h2 id="11-the-tape-and-archive-layers">11. The tape and archive layers</h2>
+<p>Not part of the disk structure, but the same discipline applies.</p>
+<ul>
+<li>A SIMH <code>.tap</code> is <code>&lt;length&gt;&lt;data&gt;&lt;length&gt;</code> records, odd lengths padded with the
+pad counted by neither length, tape marks as zero-length, and <code>0xFFFFFFFF</code> for
+end of medium.</li>
+<li>A <strong>BACKUP save set</strong> layers on those records: a 32-word header (<code>G$TYPE</code>,
+<code>G$SEQ</code>, <code>G$FLAG</code>, <code>G$CHK</code>, <code>G$SIZ</code>, <code>G$LND</code>, and <code>F$RDW</code> for a file record)
+plus 512 words of data area, in which optional blocks carry the path name and
+the file attributes.</li>
+<li>Two constraints only DEC's source states, and both are load-bearing: <strong>a file's
+first record may carry at most 256 data words</strong> (<code>BACKRS</code>'s <code>NORMAL</code> clamps it
+and discards the rest), and <strong><code>F$RDW</code> places every continuation record's data</strong>
+— left zero, every record lands on block 1.</li>
+<li><strong><code>A$LENG</code> is in bytes</strong>, and <code>A$MODE</code> decides whether that means five 7-bit
+bytes to the word. <code>A$ALLS</code> is the allocation in words, <code>RIBALC × 128</code>.</li>
+</ul>
+<hr />
+<h2 id="12-the-gap-register">12. The gap register</h2>
+<p>Everything above is either sourced or measured. This is what is not.</p>
+<h3 id="12-1-fields-transcribed-but-never-exercised">12.1 Fields transcribed but never exercised</h3>
+<p>Present in the header, marked <code>[s]</code>, and read by no code here — so nothing in this
+project has seen them decode. Going through the monitor source settled <strong>what each
+one is</strong>, which is a smaller gap than &quot;unknown&quot;:</p>
+<table>
+<thead>
+<tr>
+<th>field</th>
+<th><code>COMMOD</code> says</th>
+<th>status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>HOMPHY</code></td>
+<td>physical address of this home block on this unit, LH; the other in RH</td>
+<td>the only field here that needs drive geometry</td>
+</tr>
+<tr>
+<td><code>HOMPPN</code></td>
+<td>PPN of the user who refreshed the structure</td>
+<td>an installation fact, not a format one</td>
+</tr>
+<tr>
+<td><code>HOMMNT</code>, <code>HOMSNP</code>, <code>HOMRCV</code></td>
+<td>the <code>HOMTAB</code> slots for <code>MAINT.SYS</code>, <code>SNAP.SYS</code>, <code>RECOV.SYS</code></td>
+<td>zero when the file does not exist, which is the normal case</td>
+</tr>
+<tr>
+<td><code>HOMNXT</code></td>
+<td>SIXBIT unit ID of the next unit in the structure</td>
+<td>only meaningful multi-unit</td>
+</tr>
+<tr>
+<td><code>RIBVER</code></td>
+<td><em>&quot;(ENT) VERSION NUMBER (LIKE JOBVER)&quot;</em></td>
+<td>zero on DEC's own files</td>
+</tr>
+<tr>
+<td><code>RIBPOS</code></td>
+<td><em>&quot;(ENT) logical block within STR of the last allocated group&quot;</em></td>
+<td><strong>vestigial</strong>: defined in <code>COMMOD</code> and referenced by no other monitor module. Zero on DEC's files</td>
+</tr>
+<tr>
+<td><code>BAFNBS</code>, <code>BAFCNT</code></td>
+<td>the two bad-region counts — see §12.3</td>
+<td>now documented; still not populated here</td>
+</tr>
+<tr>
+<td><code>MLACTS</code></td>
+<td>maximum account-string characters</td>
+<td>a limit, not a field</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>HOMUN1</code> has left this list.</strong> It was here, and it is the field the monitor
+<em>trusts</em> to decide whether a unit has an MFD at all:</p>
+<pre><code>	LDB	T2,UNYLUN##	;LOGICAL UNIT IN FILE STRUCTURE
+	CAME	T2,HOMUN1##(P1)	;SKIP IF MFD STARTS ON THIS UNIT
+	POPJ	P,		;IT DOESN'T
+</code></pre>
+<p><code>t10fs check</code> now reads it and cross-checks it against where <code>HOMMFD</code> lands, and
+against the other units' copies. Which is worth noting for a second reason: this
+project hit that exact question from the other side — resolving <code>HOMMFD</code> across
+units and landing on whatever sat at the offset — and solved it without ever
+looking at the field that answers it.</p>
+<h3 id="12-2-fields-written-but-not-independently-verified">12.2 Fields written but not independently verified</h3>
+<p>Twenty written by <code>write.c</code> or <code>mkfs</code> and marked <code>[s]</code> because no oracle has
+confirmed the <em>value</em>, only that the monitor accepts it: <code>MAXLVL</code>, <code>HOM_LOG</code>,
+<code>HOM_GRP</code>, <code>HOM_SIC</code>, <code>HOM_PUF</code>, <code>RIB_EST</code>, <code>RIB_DEV</code>, <code>RIB_AUT</code>, <code>RIB_FLR</code>,
+<code>XRA_CNT_P/S</code>, <code>RIP_NDL</code>, <code>RIP_NFS</code>, <code>RIP_ABC</code>, and the six protection defaults.
+<code>sh tests/fields.sh</code> keeps the list honest; promoting one needs a reason, not a
+grep.</p>
+<h3 id="12-3-structural-questions-still-open">12.3 Structural questions still open</h3>
+<ul>
+<li>
+<p><s><strong>Words 14 and 16 of the HOM block</strong> differ in the byte pointer's address
+field, 3 against 5.</s> <strong>Closed from the source.</strong> <code>ONCMOD</code> reads all three with
+<code>HLLZ</code> — left half only — then <code>TLZ</code>s out the index and indirect bits, so it
+uses <code>P</code> and <code>S</code> and rebuilds the rest. The address half is not part of the
+format; it is whatever the in-core pointer held when the block was written,
+which is why two HOM images captured inside memory dumps differ there.</p>
+</li>
+<li>
+<p><s><strong><code>HOMSDL</code>, <code>HOMOPP</code>, <code>HOMREF</code></strong>: transcribed, never populated, never read.</s>
+<strong>Defined, from the source.</strong> <code>HOMSDL</code> is this structure's position in the
+System Dump List, stored one-based with −1 meaning &quot;not in it&quot; (<code>ONCMOD</code>
+converts on the way in and out). <code>HOMOPP</code> is the structure's owner PPN, project
+in the left half and programmer in the right. <code>HOMREF</code> is the refresh flag,
+which this project already reads. What remains is that <code>mkfs</code> writes none of
+them — an omission with a known meaning rather than an unknown field.</p>
+</li>
+<li>
+<p><s><strong>The bad-block table's real contents.</strong></s> <strong>Documented.</strong> <code>COMMOD</code> gives the
+BAT block in full, and the important part is that there are <em>two</em> counts,
+because two different programs write it:</p>
+<pre><code>BAFFIR  1   LH = -max words available for the map, RH = where the pairs start
+BAFNBS  2   bad blocks found by the MAP program        \ subfields of word 2,
+BAFKDC  2   controller device code MAP used            / reached by byte pointer
+BAFCNT  3   distinct bad-region pairs the MONITOR added
+BAFREG  4   the first pair
+</code></pre>
+<p>Each entry is <strong>two words</strong>: block count minus one, an &quot;also bad on the other
+unit&quot; bit, physical unit bit, controller number and processor number in the
+first; a three-bit entry version and the error bits in the second. The monitor
+walks them by building an AOBJN pointer from <code>BAFFIR</code>'s right half with a count
+of <code>BAFNBS + BAFCNT</code> — MAP's findings plus its own. <strong>Addresses are logical, not
+physical</strong>, which <code>COMMOD</code> states outright.</p>
+<p>So the format is no longer the gap — and the machinery is now <strong>read and
+checked</strong>, using damage invented for the purpose. <code>t10fs check</code> validates each
+BAT block's code word, that its pairs begin inside the block, and that
+2 × (<code>BAFNBR</code> + <code>BAFCNT</code>) fits the space <code>BAFFIR</code> declares. The suite fabricates
+five plausible regions (accepted), 258 impossible ones (caught), pairs starting
+outside the block, and a BAT block with the wrong code word.</p>
+<p>Two things came out of doing it. <code>mkfs</code> already writes <code>BAFFIR</code> <strong>byte-identical
+to a real pack</strong> — <code>777606,,000004</code>, meaning 122 words from word 4, which lands
+exactly on <code>BLKCOD</code>. And the suite's own hand-assembled fixtures had <strong>no BAT
+blocks at all</strong>, because nothing had ever read one; they have them now, which
+makes them more faithful structures than they were.</p>
+<p><strong>And <code>BAFELB</code> is settled too</strong>, by <code>ONCMOD</code>'s <code>CHKBAT</code> — the routine that
+prints the operator's bad-block table, whose &quot;First block&quot; column has to decode
+it:</p>
+<pre><code>MOVE  T1,BAFELB##(P2)  ;GET START OF REGION
+TLZ   T1,BATMSK##      ;MASK OUT ALL BUT ADDR
+MOVEI T2,BAPNTP##      ;IF OLD STYLE
+TDNN  T2,BAFAPN##(P2)  ;CHECK IT
+HRRZS T1               ;ONLY 18 BITS COUNT
+</code></pre>
+<p>So <strong>there are two entry formats.</strong> <code>BATMSK</code> (777000) clears the top nine bits
+of the left half, which is where <code>BAFVER</code> and <code>BAFERR</code> live, leaving the low
+nine plus the whole right half — a 27-bit address. Then <code>BAPNTP</code>, bit 21 of the
+entry's <em>first</em> word, says whether to keep it: absent, <code>HRRZS</code> reduces the
+address to the right 18 bits.</p>
+<p><strong>The two widths explain each other.</strong> Eighteen bits reaches 262,143 blocks and
+an RP06 is 307,800 — an old-style entry physically cannot address the whole of
+the drive this project's reference pack came off, which is presumably why a new
+style exists at all. That arithmetic is the closest thing to a confirmation
+available without a damaged drive.</p>
+<p><code>check</code> decodes both formats and bounds each region against the unit, which is
+the only conclusion that needs no invented invariant: a region outside the unit
+is corruption whichever format it is in. The suite exercises the pair with <em>the
+same address word and one flag bit changed</em> — new-style out of range, old-style
+in range.</p>
+<p>Two positions had to be pinned down by elimination rather than read off, and
+both were briefly wrong here: <code>BAPNTP</code> is given only as a value, and it fits the
+single spare bit between <code>BAFKNM</code> (18-20) and <code>BAFAPN</code> (22-35); <code>BAFNBB</code> is bits
+0-8, the <em>top</em> nine of the left half, so it is <code>(word &gt;&gt; 27) &amp; 777</code>. Marked
+<code>[s]</code>: no artifact here has a bad region, so this is transcription plus
+arithmetic, and the checker treats it as such.</p>
+</li>
+<li>
+<p><s><strong>Physical geometry</strong> beyond the block count.</s> <strong>Closed from
+<code>RPXKON.MAC</code></strong>, and it turned out not to be a disk-format question at all.
+Three parallel tables indexed by unit type:</p>
+<table>
+<thead>
+<tr>
+<th>drive</th>
+<th>blocks</th>
+<th>maintenance</th>
+<th>blocks/track</th>
+<th>blocks/cyl</th>
+<th>⇒ cyl × trk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RP04/05</td>
+<td>154,280</td>
+<td>156,180</td>
+<td>20</td>
+<td>380</td>
+<td>406 × 19</td>
+</tr>
+<tr>
+<td>RP06</td>
+<td>307,800</td>
+<td>309,700</td>
+<td>20</td>
+<td>380</td>
+<td>810 × 19</td>
+</tr>
+<tr>
+<td>RM03</td>
+<td>123,150</td>
+<td>123,450</td>
+<td>30</td>
+<td>150</td>
+<td>821 × 5</td>
+</tr>
+<tr>
+<td>RP07</td>
+<td>865,504</td>
+<td>866,880</td>
+<td>43</td>
+<td>1,376</td>
+<td>629 × 32</td>
+</tr>
+</tbody>
+</table>
+<p>Every row is self-consistent — 810 × 380 = 307,800, 406 × 380 = 154,280,
+821 × 150 = 123,150, 629 × 1,376 = 865,504 — which is the check that the table
+was read correctly. The conversion is <code>CONEC2</code> plus the sector split at
+<code>RPXDGO</code>:</p>
+<pre><code>cylinder = blk / blocks_per_cylinder
+track    = (blk % blocks_per_cylinder) / blocks_per_track
+sector    = blk % blocks_per_track
+</code></pre>
+<p><strong>And nothing on the disk stores any of it.</strong> <code>HOMPHY</code> is the one field that
+claims to — &quot;physical address of this home block on this unit&quot; — and it is
+<strong>zero on all three real structures</strong>, with exactly one appearance in the
+monitor sources: its own definition. Physical addressing lives only in the
+driver, which is why a structure is portable between drives of the same size.
+<code>t10fs info</code> now names the drive when the block count identifies one.</p>
+</li>
+<li>
+<p><s><strong><code>bk.tap</code>'s provenance.</strong></s> <strong>Answered: <code>back10</code> wrote it.</strong> Johnny
+Eriksson's host-side TOPS-10 BACKUP utility,
+<a href="https://www.pdc.kth.se/~bygg/tops/"><code>back10.tar</code></a>. Three things identify it:
+its <code>O_SYSNAME</code> block is type 4, the same number this project transcribed as
+<code>O$SYSN</code>; its <code>w_text()</code> writes 7-bit ASCII five characters to the word, which
+is why the system word decodes as ASCII and not SIXBIT; and it fills that field
+from <code>uname()</code> — specifically <code>me.nodename</code>, so <strong>the <code>LINUX</code> in <code>bk.tap</code> is a
+hostname, not an operating system</strong>. This machine is not called <code>linux</code>, so the
+tape was written elsewhere or in a container.</p>
+<p>It was not DEC's BACKUP: the transcripts beside the file show BACKUP answering
+<code>?BKPCOM Can't OPEN mag tape</code> to every command. It did not ship with the
+distribution either — that zip holds five files and no tape. And its contents
+were typed into the emulator through PIP the same afternoon, so it was made
+locally rather than downloaded.</p>
+<p><strong>And <code>back10</code> independently corroborates two findings this project made from
+DEC's source today</strong>, which is worth more than the provenance:</p>
+<pre><code class="language-c">pos[A_ALLS] = blockcount() * 128;   /* allocation in WORDS, not blocks */
+bckhdr[F_RDW] = dataoffset;         /* F_RDW == 015, on continuations */
+</code></pre>
+<p>A third implementation, written by someone who had the manuals, agrees that
+<code>A$ALLS</code> is an allocation in words and that <code>F$RDW</code> must be written — the two
+fields whose absence broke <code>t10fs save</code>. <code>back10</code> also passes <code>0400</code> — 256 — as
+the first record's limit, the same constant as <code>BACKRS</code>'s <code>CAILE P1,400</code> clamp.</p>
+<p><strong>Still unresolved:</strong> <code>bk.tap</code>'s continuation record carries <code>F$RDW</code> = 0 even
+though <code>back10</code>'s source sets it. Whether that is a different version, a code
+path not taken, or something else is a question about <code>back10</code>, not about this
+project, and it is the reason that tape does not restore cleanly.</p>
+</li>
+</ul>
+<h3 id="12-4-limits-chosen-rather-than-discovered">12.4 Limits chosen rather than discovered</h3>
+<p>Not gaps in knowledge, but places where this implementation stops:</p>
+<ul>
+<li><strong>Eight chained RIBs</strong>, 616 extents. Past that, a refusal naming the number.</li>
+<li><strong>A directory grows one cluster at a time</strong>, and only while one RIB describes
+it — a directory whose RIB already chains is refused by name. One cluster is
+the smallest unit the SAT can hand out, and taking the cluster after the last
+when it is free keeps a directory that grows repeatedly down to one retrieval
+pointer instead of accumulating one per growth. The monitor grows one by exactly
+the same increment, and its <code>RIBSIZ</code> convention — a whole number of blocks — is
+measured in §5.2 and followed here.</li>
+<li><strong><code>RIBUNI</code> needs <code>-S</code></strong>, because a pack can move to another machine and there is
+no honest default.</li>
+<li><strong>One image is evidence, not a specification.</strong> §1 of
+<a href="../on-disk-format/index.html">on-disk-format</a> is measured on three structures now; three
+is better than one and still not a specification.</li>
+</ul>
+<hr />
+<h2 id="13-traps">13. Traps</h2>
+<p>Each of these produced a reader or writer that worked until it didn't.</p>
+<ol>
+<li><strong>The first monitor source a search returns for &quot;TOPS-10 HOME block&quot; is
+TOPS-20.</strong> It half-matches, which is what makes it dangerous: build on it and
+the structure name decodes as zero.</li>
+<li><strong><code>RIPNUB</code> does not identify a unit-change pointer.</strong> The zero count does.</li>
+<li><strong><code>RIBXRA</code> is not a block number.</strong></li>
+<li><strong>PPNs are octal.</strong></li>
+<li><strong>A copy of a block keeps the original's <code>BLKSLF</code>.</strong></li>
+<li><strong><code>COMMOD.MAC</code>'s addressing comments describe something that did not ship.</strong></li>
+<li><strong>A tool's output is not evidence about your code until you have fed that tool
+a known-good input.</strong> Four conclusions were retracted in one afternoon for want
+of a control, and the artifact at the bottom of it had been trusted for months.</li>
+</ol>
+
+        </div>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <p>© 2026 Nicholas J. Kisseberth · <a href="../index.html">t10fs</a> · <a href="https://github.com/nyxcraft/t10fs">License</a></p>
+      <p class="site-footer__attr">Software Architecture, Design &amp; Engineering by Nicholas J. Kisseberth.</p>
+    </footer>
+  </div>
+
+  <script>
+  // Section viewer: split the page into one panel per H2 and show one at a time, driven by the
+  // left-rail "On this page" links (and any in-prose # link). Degrades to the full page when
+  // JavaScript is off -- the panels are only hidden once .js-sections is set here.
+  (function () {
+    var prose = document.querySelector('.prose');
+    if (!prose) return;
+    var navLinks = Array.prototype.slice.call(document.querySelectorAll('.section-nav a[href^="#"]'));
+
+    var kids = Array.prototype.slice.call(prose.childNodes);
+    var groups = [], preface = [], cur = null;
+    kids.forEach(function (n) {
+      if (n.nodeType === 1 && n.tagName === 'H2') { cur = { id: n.id, nodes: [n] }; groups.push(cur); }
+      else if (cur) { cur.nodes.push(n); }
+      else { preface.push(n); }
+    });
+    if (!groups.length) return;                 // no H2s -> leave the page as one scroll
+    groups[0].nodes = preface.concat(groups[0].nodes);
+
+    prose.innerHTML = '';
+    prose.classList.add('js-sections');
+    var anchorToSection = {};
+    var sections = groups.map(function (g) {
+      var s = document.createElement('section');
+      s.className = 'doc-section';
+      g.nodes.forEach(function (n) { s.appendChild(n); });
+      prose.appendChild(s);
+      Array.prototype.forEach.call(s.querySelectorAll('[id]'), function (el) { anchorToSection[el.id] = s; });
+      if (g.id) anchorToSection[g.id] = s;
+      return s;
+    });
+
+    function activate(anchor, scroll) {
+      var target = anchorToSection[anchor] || sections[0];
+      sections.forEach(function (s) { s.classList.toggle('is-active', s === target); });
+      navLinks.forEach(function (a) {
+        var id = decodeURIComponent(a.getAttribute('href').slice(1));
+        a.classList.toggle('is-active', anchorToSection[id] === target);
+      });
+      if (scroll) {
+        var el = (anchor && document.getElementById(anchor)) || target;
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
+    }
+    function fromHash(scroll) { activate(decodeURIComponent((location.hash || '').slice(1)), scroll); }
+
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+      if (!a) return;
+      var id = decodeURIComponent(a.getAttribute('href').slice(1));
+      if (anchorToSection[id]) activate(id, true);
+    });
+    window.addEventListener('hashchange', function () { fromHash(true); });
+    fromHash(false);
+  })();
+  </script>
+</body>
+</html>

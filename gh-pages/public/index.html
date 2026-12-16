@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>t10fs | Tools for the TOPS-10 disk file structure</title>
+  <meta name="description" content="Read the filesystem a PDP-10 ran, on a machine that has never heard of a 36-bit word. One dependency-free C99 binary, a pluggable word-packing layer proven byte-for-byte against a real 300 MB RP06 structure, and a documented refusal to write a field offset that has not been checked against a source.">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body class="site-home">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="page-shell">
+    <header class="site-header">
+      <a class="brand" href="index.html">
+        <img class="brand__icon" src="assets/logo-t10fs.svg" alt="" aria-hidden="true">
+        <span class="brand__name">t10fs</span><span class="brand__badge">all 8 phases done</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary">
+        <a href="overview/index.html">Overview</a>
+        <a href="design/index.html">Design</a>
+        <a href="roadmap/index.html">Roadmap</a>
+        <a href="https://github.com/nyxcraft/t10fs">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="main-content" tabindex="-1">
+      <section class="hero">
+        <div class="hero__copy">
+          <h1>Thirty-six bits, on the machine you have.</h1>
+          <div class="hero__attr"><p>Software Architecture, Design &amp; Engineering by Nicholas J. Kisseberth.</p></div>
+          <p class="hero__lede">Read the filesystem a PDP-10 ran, on a machine that has never heard of a 36-bit word. One dependency-free C99 binary, a pluggable word-packing layer proven byte-for-byte against a real 300 MB RP06 structure, and a documented refusal to write a field offset that has not been checked against a source.</p>
+          <div class="hero__actions">
+            <a class="button button--primary" href="overview/index.html">Start here</a>
+            <a class="button" href="design/index.html">How it works</a>
+          </div>
+        </div>
+        <div class="hero__visual" role="img" aria-label="A disk image enters as bytes, passes through a pluggable word-packing layer that turns it into 36-bit words, and every tool above that layer sees words rather than bytes. The structure layer above it is not written yet, on purpose.">
+          <div class="flow">
+            <div class="flow__node flow__node--hub"><span>a SIMH image, a tape, a container</span><strong>bytes</strong></div>
+            <div class="flow__arrow" aria-hidden="true">↓</div>
+            <div class="flow__fan">
+              <span>le64</span><span>be64</span><span>core</span><span>…</span>
+            </div>
+            <div class="flow__arrow" aria-hidden="true">↓</div>
+            <div class="flow__node"><span>one packing layer, masked to 36 bits</span><strong>words</strong></div>
+            <div class="flow__arrow" aria-hidden="true">↓</div>
+            <div class="flow__fan">
+              <span>info</span><span>dump</span><span>repack</span><span>sixbit</span><span>poke</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="feature-strip" aria-label="Core ideas">
+        <article>
+          <h2>A word is 36 bits, and does not tile onto bytes</h2>
+          <p>So the bottom layer is <em>word packing</em>, not byte order — a bigger abstraction than a byte-addressed filesystem needs, and the first thing built. No host integer is ever laid over image bytes: every word enters through <code>get()</code> and leaves through <code>put()</code>, masked to 36 bits.</p>
+        </article>
+        <article>
+          <h2>Proven against a real structure, not a fixture</h2>
+          <p>All 39,398,400 words of a 300 MB RP06 decode and re-encode byte-for-byte, and again through a packing with a different stride. Because <code>put()</code> masks, that identity also measures — over the whole image — that nothing sets the 28 bits outside the word.</p>
+        </article>
+        <article>
+          <h2>What is not known says so</h2>
+          <p>There is no structure header in this repo, and that is the design. Field offsets get written from sources with a citation each, never from recollection — and every packing carries its own provenance, so a layout nobody has checked against an artifact is labelled <code>unverified</code> by the tool itself.</p>
+        </article>
+      </section>
+
+      <section class="docs-panel">
+        <div class="section-heading">
+          <p class="eyebrow">The documentation</p>
+          <h2>One binary, and the reasoning behind it.</h2>
+        </div>
+        <div class="tool-catalog">
+      <section class="tool-group">
+        <h3 class="tool-group__title">Start here</h3>
+        <div class="tool-grid">
+          <article class="tool-card">
+            <h4><a href="overview/index.html">Overview</a></h4>
+            <p class="tool-card__tagline">What it is, and every command</p>
+            <p>The quick reference: what exists today, the full subcommand list, the option grammar, and the line between what has been proven and what is only claimed.</p>
+          </article>
+          <article class="tool-card">
+            <h4><a href="design/index.html">Design</a></h4>
+            <p class="tool-card__tagline">The layers and the invariants</p>
+            <p>The layer cake, the seven rules that each cost somebody a bug once, the two rules held in reserve for code that does not exist yet, and what is deliberately out of scope.</p>
+          </article>
+          <article class="tool-card">
+            <h4><a href="roadmap/index.html">Roadmap</a></h4>
+            <p class="tool-card__tagline">Eight phases, all of them done</p>
+            <p>What ended each phase, what validated it, and where each one actually landed — which is not always where it was aimed. Plus the work that came after the plan ran out: a save-set writer, a bootable structure built from nothing, and DEC&#x27;s own checker run against it.</p>
+          </article>
+        </div>
+      </section>
+      <section class="tool-group">
+        <h3 class="tool-group__title">The format</h3>
+        <div class="tool-grid">
+          <article class="tool-card">
+            <h4><a href="word-packing/index.html">Word packing</a></h4>
+            <p class="tool-card__tagline">Not a byte-order codec</p>
+            <p>Thirty-six bits do not tile onto eight, so the bottom layer is word packing rather than byte order. The four packings, DEC&#x27;s bit numbering, why SIXBIT is deliberately somewhere else, and the hardware manual that finally settled the magtape layout.</p>
+          </article>
+          <article class="tool-card">
+            <h4><a href="filesystem/index.html">The file structure</a></h4>
+            <p class="tool-card__tagline">The format itself, and what is still unknown</p>
+            <p>The design document: the word layer, clusters and units, the HOM block, the allocation bitmap, RIBs and retrieval pointers, directories, the four ways a block is addressed — and a gap register naming every field and structural question still open.</p>
+          </article>
+          <article class="tool-card">
+            <h4><a href="on-disk-format/index.html">On-disk format</a></h4>
+            <p class="tool-card__tagline">Confirmed, observed, sourced</p>
+            <p>Kept scrupulously apart: what has been measured on a real structure, what was observed before any theory existed, and what a primary source now settles.</p>
+          </article>
+        </div>
+      </section>
+      <section class="tool-group">
+        <h3 class="tool-group__title">The evidence</h3>
+        <div class="tool-grid">
+          <article class="tool-card">
+            <h4><a href="sources/index.html">Sources</a></h4>
+            <p class="tool-card__tagline">Where every constant comes from</p>
+            <p>The citation record: the TOPS-10 7.04 monitor source that defines each on-disk offset, what it says, whether it has been checked against a real structure, the corroboration from other implementations, and the TOPS-20 tape that looks like the answer and is not.</p>
+          </article>
+          <article class="tool-card">
+            <h4><a href="validation/index.html">Validation</a></h4>
+            <p class="tool-card__tagline">How correctness is established</p>
+            <p>The byte-fidelity standard, the three levels of evidence, the 39,398,400-word round trip, the mutation run that caught a test passing for the wrong reason, and DSKRAT — DEC&#x27;s own checker — run against a structure this project created from nothing.</p>
+          </article>
+        </div>
+      </section>
+      <section class="tool-group">
+        <h3 class="tool-group__title">Reference</h3>
+        <div class="tool-grid">
+          <article class="tool-card">
+            <h4><a href="plan/index.html">The plan</a></h4>
+            <p class="tool-card__tagline">Written before any code</p>
+            <p>The planning document this project is being built to, unedited since: what was confirmed against a real image, what was still assumption, and the two places where copying s5fs would have been a mistake.</p>
+          </article>
+          <article class="tool-card">
+            <h4><a href="handoff/index.html">Handoff</a></h4>
+            <p class="tool-card__tagline">For the next maintainer</p>
+            <p>What to read in what order, the shape of the tree, the things not to do — each of which has already cost somebody a day — and the known gaps stated plainly.</p>
+          </article>
+        </div>
+      </section>
+        </div>
+      </section>
+
+      <section class="docs-panel">
+        <div class="section-heading">
+          <p class="eyebrow">Documentation</p>
+          <h2>Start here.</h2>
+        </div>
+        <div class="doc-grid">
+<article class="doc-card">
+  <h3><a href="overview/index.html">Overview</a></h3>
+  <p>Host tools for the TOPS-10 disk file structure — the filesystem a PDP-10 ran, read on a machine that has never heard of a 36-bit word.</p>
+  <a class="doc-card__link" href="overview/index.html">Open</a>
+</article>
+<article class="doc-card">
+  <h3><a href="design/index.html">Design</a></h3>
+  <p>The architecture, the invariants, and what is deliberately not here.</p>
+  <a class="doc-card__link" href="design/index.html">Open</a>
+</article>
+<article class="doc-card">
+  <h3><a href="roadmap/index.html">Roadmap</a></h3>
+  <p>Eight phases. Each ends somewhere useful, and nothing is written before it can be validated — which is why the structure header was written from the monitor source, after the source was found, rather than drafted from re…</p>
+  <a class="doc-card__link" href="roadmap/index.html">Open</a>
+</article>
+<article class="doc-card">
+  <h3><a href="word-packing/index.html">Word packing</a></h3>
+  <p>Why the bottom layer of this project is not a byte-order codec, and what the ones it does have are worth.</p>
+  <a class="doc-card__link" href="word-packing/index.html">Open</a>
+</article>
+<article class="doc-card">
+  <h3><a href="filesystem/index.html">The file structure</a></h3>
+  <p>What the format is, assembled from everything this project has established, with the remaining gaps named.</p>
+  <a class="doc-card__link" href="filesystem/index.html">Open</a>
+</article>
+<article class="doc-card">
+  <h3><a href="sources/index.html">Sources</a></h3>
+  <p>Where the structure facts come from, so that every constant this project ever writes can name the file it came from.</p>
+  <a class="doc-card__link" href="sources/index.html">Open</a>
+</article>
+<article class="doc-card">
+  <h3><a href="validation/index.html">Validation</a></h3>
+  <p>How correctness is established here, what has actually been established so far, and what a maintainer can re-run.</p>
+  <a class="doc-card__link" href="validation/index.html">Open</a>
+</article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>© 2026 Nicholas J. Kisseberth · <a href="index.html">t10fs</a> · <a href="https://github.com/nyxcraft/t10fs">License</a></p>
+      <p class="site-footer__attr">Software Architecture, Design &amp; Engineering by Nicholas J. Kisseberth.</p>
+    </footer>
+  </div>
+</body>
+</html>

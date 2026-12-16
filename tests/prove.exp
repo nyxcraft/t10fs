@@ -1,0 +1,233 @@
+#!/usr/bin/expect -f
+#
+# prove.exp -- hand the created pack to TOPS-10 and let TOPS-10 grade it.
+#
+# bootable.exp answers "does it boot".  This answers the harder question, which
+# is "is what we built actually RIGHT", and it does that by never once asking
+# this project's own code for an opinion.  Every judgement here is made by 1989
+# DEC software running on the structure:
+#
+#   DSKRAT      TOPS-10's own file-system checker, walking every SAT bit and
+#               every retrieval pointer of every file and reporting lost blocks,
+#               free-but-used blocks and multiply-used blocks.  This has been run
+#               against a COPY of a real pack before; it has never been run
+#               against a structure this project CREATED, and that is the gap
+#               this script exists to close.
+#   COPY        makes the monitor allocate and write on our structure -- a small
+#               file and a 140-block one, so both the one-pointer and the
+#               many-cluster paths get exercised by DEC's allocator, not ours.
+#   DSKRAT      again, afterwards.  The first run grades what t10fs wrote.  The
+#               second grades a structure that t10fs and TOPS-10 have BOTH
+#               written to, which is the case that would expose a disagreement
+#               about the free list.
+#   DIRECT      prints its own idea of every file's size, which the caller
+#               diffs against t10fs's.  Two independent implementations reading
+#               the same words and reporting the same numbers.
+#
+# PROVE_PHASE=persist re-boots a pack that has already been through the above and
+# only looks: the files TOPS-10 wrote must still be there, with the same sizes,
+# after a shutdown and a cold boot.  That is the check that catches a structure
+# which is correct in memory and wrong on the platter.
+#
+# See bootable.exp for why the timeout is what it is, why the dialogue is typed
+# rather than waited out, and why the prompt pattern has a \x7f in it.  All three
+# were paid for there and are simply reused here.
+set timeout 2400
+
+#
+# A TIMEOUT MUST TAKE THE EMULATOR WITH IT.
+#
+# expect traps SIGTERM, so a wrapper's cap does not kill it by default -- and
+# even when it does, the SPAWNED emulator is a grandchild that nothing signalled
+# and that is reparented to init, still running.  One such orphan sat at 95% of
+# a core for two and a half days here and quietly stretched every later boot
+# from seven minutes to twenty-five, which was misdiagnosed as "a busy host".
+#
+# So this handles its own end of the bargain: on SIGTERM, kill the spawn first,
+# then leave.  tests/with-timeout.sh provides the cap; this makes the cap clean.
+#
+trap {
+	catch {exec kill -9 [exp_pid]}
+	puts "\n### prove: terminated by SIGTERM -- the emulator went with it"
+	exit 124
+} SIGTERM
+
+fconfigure stdout -buffering line
+cd $env(BOOTDIR)
+set phase [expr {[info exists env(PROVE_PHASE)] ? $env(PROVE_PHASE) : "write"}]
+proc wait_quiet {n} { expect -timeout $n { timeout {} } }
+
+spawn /usr/bin/pdp10 boot.cfg
+
+expect {
+    "BOOT>"  { }
+    timeout  { puts "\n### FAILED: no BOOT prompt"; exit 1 }
+}
+send "\r"
+expect {
+    "Loading from" { }
+    timeout        { puts "\n### FAILED: BOOT never loaded a monitor"; exit 1 }
+}
+expect {
+    "Why reload:"     { send "OTHER t10fs proof run\r"; exp_continue }
+    "Date:"           { send "\r"; exp_continue }
+    "Time:"           { send "\r"; exp_continue }
+    "Startup option:" { send "GO\r" }
+    timeout           { puts "\n### FAILED: the startup dialogue did not finish"; exit 1 }
+}
+expect {
+    -re "\n\x7f*\\."  { }
+    timeout           { puts "\n### FAILED: no monitor prompt"; exit 1 }
+}
+wait_quiet 15
+send "\r"
+wait_quiet 5
+#
+# NO LOGIN HERE.  SYSTEM.CMD already did it -- the startup runs `LOGIN 1,2` and
+# then `R OPSER`, and the OPSER that is deliberately not on this pack is the only
+# part of that which fails.  A second LOGIN earns `?Please KJOB or DETACH`, which
+# is the monitor correctly refusing to log in a job that already is.
+#
+
+if {$phase eq "persist"} {
+    #
+    # A COLD BOOT LATER.  Nothing is written here.  The question is only whether
+    # what the previous boot wrote survived being on a disk rather than in core,
+    # and whether the monitor still agrees about how big it is.
+    #
+    puts "\n===== PERSISTENCE: files TOPS-10 wrote in the previous boot ====="
+    send "DIRECT PROOF.*\r"
+    wait_quiet 20
+    puts "\n===== ...and their contents still read ====="
+    send "TYPE PROOF.TXT\r"
+    wait_quiet 20
+    #
+    # AND THE TWO GROWN DIRECTORIES.  GROWN.TXT lives in a [1,2] that t10fs grew;
+    # DECGRW.TXT lives in a [1,5] that TOPS-10 itself had to extend.  Both were
+    # created by the monitor in the previous boot, so both are asking the same
+    # question of the platter: did a directory that CHANGED SIZE come back.
+    #
+    puts "\n===== PERSISTENCE: entries in the two grown directories ====="
+    send "DIRECT GROWN.TXT\r"
+    wait_quiet 20
+    send "DIRECT \[1,5\]DECGRW.TXT\r"
+    wait_quiet 20
+    send "TYPE \[1,5\]DECGRW.TXT\r"
+    wait_quiet 30
+    puts "\n===== DSKRAT on the structure as it came off the platter ====="
+    send "ASSIGN TTY LPT\r"
+    wait_quiet 6
+    send "ASSIGN DSKB STR\r"
+    wait_quiet 6
+    send "R DSKRAT\r"
+    wait_quiet 600
+    puts "\n### persistence phase finished"
+} else {
+    #
+    # DSKRAT BEFORE ANYTHING ELSE TOUCHES THE PACK.  At this point every word of
+    # structure on this disk was written by t10fs and nothing else, so a clean
+    # report here is DEC's software certifying our format work with no shared
+    # code, no shared assumptions and no way for a mistake of ours to be echoed
+    # back at us.
+    #
+    puts "\n===== DSKRAT #1: DEC's checker on a structure only t10fs has written ====="
+    send "ASSIGN TTY LPT\r"
+    wait_quiet 6
+    send "ASSIGN DSKB STR\r"
+    wait_quiet 6
+    send "R DSKRAT\r"
+    wait_quiet 600
+
+    #
+    # NOW LET THE MONITOR WRITE.  Two files on purpose: SYSTEM.CMD is 162 words
+    # and fits in a single cluster, DIRECT.EXE is 140 blocks and needs fourteen
+    # of them, so the monitor's allocator has to find, mark and chain real space
+    # in a SAT that t10fs built.  The caller compares both against their sources
+    # byte for byte afterwards.
+    #
+    puts "\n===== the monitor ALLOCATES AND WRITES on our structure ====="
+    send "COPY PROOF.TXT=SYS:SYSTEM.CMD\r"
+    wait_quiet 60
+    send "COPY PROOF.EXE=SYS:DIRECT.EXE\r"
+    wait_quiet 180
+    send "DIRECT PROOF.*\r"
+    wait_quiet 20
+
+    #
+    # DIRECTORY GROWTH, GRADED BY THE MONITOR.  Two directories were prepared for
+    # this (see the `bootable` target), and each asks a different half of it.
+    #
+    # [1,2] WAS GROWN BY t10fs.  Its 520th entry is in a block that our growth
+    # added, so `DIRECT G520.TXT` is the monitor's own directory lookup walking
+    # our second retrieval pointer, and TYPE is it reading through that entry to
+    # the file's data.  Then COPY makes TOPS-10 CREATE an entry in the space we
+    # added -- FILUUO writing where our arithmetic said there was room.
+    #
+    # [1,5] WAS LEFT EXACTLY FULL.  So this COPY leaves TOPS-10 to extend the
+    # directory itself, with its own code and its own idea of where a directory's
+    # blocks and its redundant RIB belong.  Our reader, our checker and DSKRAT all
+    # see the result, which is the only way to learn whether the convention this
+    # writer adopted is the one DEC uses.
+    #
+    puts "\n===== the monitor READS a directory t10fs grew ====="
+    send "DIRECT G520.TXT\r"
+    wait_quiet 30
+    send "TYPE G520.TXT\r"
+    wait_quiet 30
+    puts "\n===== the monitor WRITES into the space t10fs added ====="
+    send "COPY GROWN.TXT=SYS:SYSTEM.CMD\r"
+    wait_quiet 60
+    send "DIRECT GROWN.TXT\r"
+    wait_quiet 30
+    #
+    # A PPN IN A DOUBLE-QUOTED TCL STRING IS A COMMAND SUBSTITUTION, in `puts`
+    # exactly as in `send`.  This line read `[1,5]` and the whole run died with
+    # `invalid command name "1,5"` after the growth steps had already passed --
+    # the second time this project has paid for it, and the first time it was in
+    # a `send`.  Escape the brackets or leave them out.
+    #
+    puts "\n===== and EXTENDS a full directory itself: \[1,5\] is exactly full ====="
+    send "COPY \[1,5\]DECGRW.TXT=SYS:SYSTEM.CMD\r"
+    wait_quiet 120
+    send "DIRECT \[1,5\]DECGRW.TXT\r"
+    wait_quiet 30
+
+    #
+    # DIRECT's numbers, for the caller to diff against t10fs's.  Whatever this
+    # prints, some other implementation has to agree with it.
+    #
+    #
+    # `DIRECT SYS:*.*` and not `R DIRECT` then a line of arguments.  The second
+    # form leaves the job sitting at DIRECT's own `*` prompt, and the next thing
+    # this script sent went to DIRECT rather than to the monitor -- which is how
+    # `R DSKRAT` came back `?SCNDFN Double file name illegal DSKRAT`, a confusing
+    # way for a test to say "you are not where you think you are".
+    #
+    puts "\n===== DIRECT: the monitor's own accounting of what t10fs wrote ====="
+    send "DIRECT SYS:*.*\r"
+    wait_quiet 60
+
+    #
+    # AND DSKRAT AGAIN.  The interesting one.  t10fs allocated most of this pack
+    # and TOPS-10 just allocated the rest; if the two disagree about which
+    # clusters are free -- a SAT written with the wrong region base, an
+    # off-by-one in the bit order, a cluster counted from the wrong origin --
+    # this is where it shows up as multiply-allocated blocks.
+    #
+    puts "\n===== DSKRAT #2: after t10fs AND TOPS-10 have both allocated here ====="
+    send "R DSKRAT\r"
+    wait_quiet 600
+    puts "\n### write phase finished"
+}
+
+#
+# Stop the machine and let SIMH close the file.  There is no clean TOPS-10
+# shutdown without OPR, which this pack deliberately does not carry, so this is a
+# halt -- and the persistence phase is honest about that being what it survived.
+#
+send "\x05"
+expect {
+    "sim>"  { send "quit\r" }
+    timeout { puts "\n### note: could not reach sim> to quit cleanly" }
+}
+wait_quiet 20

@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>On-disk format | t10fs</title>
+  <meta name="description" content="What is known about the TOPS-10 disk file structure, what is only observed, and what is not known at all. Keeping those three apart is the point of this document.">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="site-doc">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="page-shell">
+    <header class="site-header site-header--compact">
+      <a class="brand" href="../index.html">
+        <img class="brand__icon" src="../assets/logo-t10fs.svg" alt="" aria-hidden="true">
+        <span class="brand__name">t10fs</span><span class="brand__badge">all 8 phases done</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary">
+        <a href="../overview/index.html">Overview</a>
+        <a href="../design/index.html">Design</a>
+        <a href="../roadmap/index.html">Roadmap</a>
+        <a href="https://github.com/nyxcraft/t10fs">GitHub</a>
+      </nav>
+    </header>
+
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="../index.html">Home</a>
+      <span class="breadcrumbs__sep" aria-hidden="true">›</span>
+      <span aria-current="page">On-disk format</span>
+    </nav>
+
+    <main id="main-content" class="docs-layout" tabindex="-1">
+      <aside class="docs-sidebar">
+        <p class="docs-sidebar__eyebrow">On this page</p>
+        <nav class="section-nav" aria-label="On this page">
+<ul class="section-nav__list">
+<li><a class="section-nav__link section-nav__link--l2" href="#1-confirmed">1. Confirmed</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#2-observed-and-not-yet-explained">2. Observed, and not yet explained</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#2-1-there-are-four-hom-like-blocks-not-two">2.1 There are four HOM-like blocks, not two</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#2-2-word-127-varies-across-the-copies">2.2 Word 127 varies across the copies</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#2-3-810-cylinders-not-815-and-that-is-not-a-truncated-image">2.3 810 cylinders, not 815 — and that is not a truncated image</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#2-4-about-30-of-the-structure-is-untouched">2.4 About 30% of the structure is untouched</a></li>
+<li><a class="section-nav__link section-nav__link--l3" href="#2-5-directory-shaped-data-exists-where-expected">2.5 Directory-shaped data exists where expected</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#3-sourced">3. Sourced</a></li>
+<li><a class="section-nav__link section-nav__link--l2" href="#4-structural-consequences-already-decided">4. Structural consequences already decided</a></li>
+</ul>
+        </nav>
+      </aside>
+
+      <article class="docs-article">
+        <header class="docs-article__header">
+          <p class="eyebrow">Documentation</p>
+          <h1>On-disk format</h1>
+          <p class="docs-article__summary">What is known about the TOPS-10 disk file structure, what is only observed, and what is not known at all. Keeping those three apart is the point of this document.</p>
+          <p class="docs-article__source">On-disk format</p>
+        </header>
+        <div class="prose">
+<p>What is known about the TOPS-10 disk file structure, what is only observed, and
+what is not known at all. Keeping those three apart is the point of this
+document.</p>
+<blockquote>
+<p><strong>This document is not a specification, and <code>src/t10fs.h</code> was not written from
+it.</strong> §1 is what has been <em>measured</em>; §2 is what has been <em>observed</em>; §3 points
+at the monitor source, which is where every constant in the header actually
+came from. If those three ever disagree, the source wins and this document is
+what needs correcting.</p>
+</blockquote>
+<p>The reference structure throughout is the SIMH RP06 image that
+<a href="https://github.com/nyxcraft"><code>tops10-in-a-box</code></a> boots: 315,187,200 bytes,
+structure name <code>DSKB</code>. It is <strong>not in this repo and never will be</strong> — see
+<a href="../validation/index.html">validation</a> for the copyright rule.</p>
+<hr />
+<h2 id="1-confirmed">1. Confirmed</h2>
+<p>Measured against real structures, reproducible with the tools in this repo. Each
+row says how.</p>
+<p><strong>Every general row here is now measured on three structures, not one.</strong>
+<code>sh tests/measure.sh bin/t10fs &lt;image&gt;...</code> re-runs the whole section per image.
+For a long time this section rested on the reference pack alone, which is exactly
+what its own preamble warns against; the other two come from the <strong>7.03</strong>
+distribution, a different monitor version and a different build:</p>
+<table>
+<thead>
+<tr>
+<th>structure</th>
+<th>version</th>
+<th>unit</th>
+<th>files</th>
+<th>outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the reference RP06</td>
+<td>7.04</td>
+<td><code>DSKB0</code></td>
+<td>3069</td>
+<td>5/5</td>
+</tr>
+<tr>
+<td><code>dskb.dsk</code></td>
+<td>7.03</td>
+<td><code>ONC312</code></td>
+<td>3226</td>
+<td>5/5</td>
+</tr>
+<tr>
+<td><code>dskc.dsk</code></td>
+<td>7.03</td>
+<td><code>HELLO</code></td>
+<td>34</td>
+<td>5/5</td>
+</tr>
+</tbody>
+</table>
+<p>118,195,200 words round-tripped byte-for-byte, and again through the magtape
+packing and back. The rows that are <em>about</em> the reference pack — its name, its
+PPNs — are facts about one artifact and were never general claims; they stay
+where they are and <code>measure.sh</code> does not check them.</p>
+<table>
+<thead>
+<tr>
+<th>fact</th>
+<th>evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Words are <strong>36 bits</strong></td>
+<td><code>make oracle</code>: all 39,398,400 words re-encode byte-for-byte after being masked to 36 bits, so nothing in the image sets the other 28</td>
+</tr>
+<tr>
+<td>Stored <strong>one word per 8-byte little-endian container</strong></td>
+<td>first 8 bytes of block 1 are <code>00 00 b4 2f 0a 00 00 00</code> = <code>0505755000000</code> = SIXBIT <code>HOM   </code>; and the whole-image round trip above</td>
+</tr>
+<tr>
+<td>A block is <strong>128 words = 1024 bytes</strong></td>
+<td>315,187,200 = 307,800 × 1024 exactly; every structure landmark found so far sits on a 1024-byte boundary</td>
+</tr>
+<tr>
+<td>The unit is an RP06's <strong>usable</strong> area</td>
+<td>307,800 = 810 cylinders × 19 tracks × 20 sectors — and the drive has 815; see below</td>
+</tr>
+<tr>
+<td>Names are <strong>SIXBIT</strong>, six characters</td>
+<td><code>t10fs dump</code> of the HOM block yields <code>HOM   </code>, <code>DSKB0 </code>, <code>DSKB  </code> with no decoding heuristics</td>
+</tr>
+<tr>
+<td>The structure is named <code>DSKB</code></td>
+<td>SIXBIT in the HOM block, and <code>DSKB0</code> — a unit within it — beside it</td>
+</tr>
+<tr>
+<td>A <strong>HOM block is at block 1</strong></td>
+<td><code>t10fs info</code> reports it; word 0 is SIXBIT <code>HOM   </code></td>
+</tr>
+</tbody>
+</table>
+<p>Reproduce the last one on any image:</p>
+<pre><code class="language-console">$ t10fs dump t10.dsk 1 | head -3
+block 1 of t10.dsk (le64, 128 words)
+    0  505755000000  505755,,000000  |HOM   |  |Q&gt;h..|
+    1  446353422000  446353,,422000  |DSKB0 |  |IN\$.|
+</code></pre>
+<hr />
+<h2 id="2-observed-and-not-yet-explained">2. Observed, and not yet explained</h2>
+<p>These are measurements, not interpretations. They are recorded because they are
+what phase 2 has to account for, and because an observation written down before
+a theory is worth more than one recalled afterwards.</p>
+<h3 id="2-1-there-are-four-hom-like-blocks-not-two">2.1 There are four HOM-like blocks, not two</h3>
+<p>Scanning all 307,800 blocks for a word 0 of SIXBIT <code>HOM   </code> finds <strong>1, 10, 4139
+and 245979</strong>. The plan for this project recorded two (1 and a duplicate at 10);
+the image has four.</p>
+<p>They are not all copies of one another:</p>
+<table>
+<thead>
+<tr>
+<th>blocks</th>
+<th>relationship</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4139 and 245979</td>
+<td>byte-for-byte identical to each other</td>
+</tr>
+<tr>
+<td>1 and 10</td>
+<td>differ in exactly one word: word 127</td>
+</tr>
+<tr>
+<td>1 and 4139</td>
+<td>differ in exactly two words: 14 and 16</td>
+</tr>
+</tbody>
+</table>
+<h3 id="2-2-word-127-varies-across-the-copies">2.2 Word 127 varies across the copies</h3>
+<table>
+<thead>
+<tr>
+<th>block</th>
+<th>word 127</th>
+<th>words 14 / 16</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>000000000001</code></td>
+<td><code>301400000003</code> / <code>001700000003</code></td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>000000000012</code></td>
+<td><code>301400000003</code> / <code>001700000003</code></td>
+</tr>
+<tr>
+<td>4139</td>
+<td><code>000000000001</code></td>
+<td><code>301400000005</code> / <code>001700000005</code></td>
+</tr>
+<tr>
+<td>245979</td>
+<td><code>000000000001</code></td>
+<td><code>301400000005</code> / <code>001700000005</code></td>
+</tr>
+</tbody>
+</table>
+<p>Word 127 of block 10 is octal 12, which is decimal 10 — its own block number.
+Word 127 of block 1 is 1, which is <em>also</em> its own block number. But blocks 4139
+and 245979 both carry 1, which is neither.</p>
+<p><strong>RESOLVED — and the caution was worth issuing.</strong> The monitor source
+(<a href="../sources/index.html">sources</a>) defines word 127 as <code>BLKSLF</code>, <em>&quot;logical block within
+unit (not STR) to identify self&quot;</em>. So it <strong>is</strong> a self-identifying block number,
+and the reason blocks 4139 and 245979 carry 1 is that they are <em>copies of block
+1</em> — the identifier travels with the copy rather than describing where the copy
+landed. <code>HOME.SYS</code> is documented in the same file as a sparse file holding
+home-block data, which made it the obvious owner of those two blocks — and it is
+not. <strong>Settled in <a href="../sources/index.html">sources §9</a>: the owners are <code>[1,4]CRASH.EXE</code> and
+<code>[10,1]SER001.EXE</code>, two 512K memory dumps, each carrying a HOM image at the same
+relative block 4070.</strong> <code>HOME.SYS</code>'s pointers cover clusters 0, 1, 5 and 6 and
+nothing else.</p>
+<p>The original warning here — <em>do not conclude word 127 is the block's own
+address</em> — would have produced a reader that rejected two valid copies as
+corrupt. Recording the observation before having a theory is what made the
+source's answer immediately checkable.</p>
+<p>Words 14 and 16 are <code>HOMCNP</code> and <code>HOMCLP</code>, the byte pointers that define the
+cluster-count and cluster-address fields of a retrieval pointer. Between the two
+pairs of blocks they agree in <code>P</code> and <code>S</code> — the format is the same — and differ
+only in the byte pointer's address field, 3 against 5.</p>
+<p><strong>RESOLVED, from the source: that field is not part of the format.</strong> <code>ONCMOD</code>
+reads all three byte pointers with <code>HLLZ</code>, which keeps the left half and zeroes
+the right, then clears the index and indirect bits out of what is left:</p>
+<pre><code>	HLLZ	T1,HOMCNP##(P1)
+	TLZ	T1,77
+	HLLM	T1,STYCNP##(P2)
+</code></pre>
+<p>So the monitor takes <code>P</code> and <code>S</code> and rebuilds everything else. The address half is
+whatever the in-core byte pointer happened to hold when the block was written,
+which is why two HOM images captured inside memory dumps at different moments
+differ there and the two real HOM blocks do not. A reader must mask it; a writer
+may put anything in it.</p>
+<h3 id="2-3-810-cylinders-not-815-and-that-is-not-a-truncated-image">2.3 810 cylinders, not 815 — and that is not a truncated image</h3>
+<p>All three sample structures are 307,800 blocks, but an RP06 drive is <strong>815</strong>
+cylinders, which SIMH models as <code>RP06_CYL 815</code> (<code>PDP10/pdp10_rp.c</code>) for a
+capacity of 309,700 blocks. The image files being smaller is not damage and not
+a sparse-file artifact.</p>
+<p>The monitor says so itself, in <code>RPXKON.MAC</code>'s device tables:</p>
+<pre><code>;BLOCKS PER UNIT
+BLKPRU:	DEC	307800		;(RP06) 810 CYLINDERS
+;BLOCKS PER UNIT IN MAINTENANCE MODE
+BLKPUM:	DEC	309700		;(RP06) 815 CYLINDERS
+;BLOCKS PER TRACK,,BLOCKS PER CYLINDER
+BLKPTC:	XWD	^D20,^D380	;(RP06)
+</code></pre>
+<p>TOPS-10 uses 810 cylinders and holds the last five back; they are reachable only
+in maintenance mode. So &quot;the RP06 is 307,800 blocks&quot; is a statement about the
+<em>file structure</em>, and &quot;the RP06 is 309,700 blocks&quot; is a statement about the
+<em>drive</em>. Both are true and they are not the same claim — which is exactly the
+sort of thing that becomes a one-cylinder bug in a writer.</p>
+<p>The same table gives the other units, and it is the citation the geometry module
+will need in phase 6: RP04/05 154,280 (406 cyl), RM03 123,150 (821), RP07
+865,504, RM05 467,970, RM80 234,780 — each with its maintenance-mode counterpart
+and its blocks-per-track/cylinder pair.</p>
+<h3 id="2-4-about-30-of-the-structure-is-untouched">2.4 About 30% of the structure is untouched</h3>
+<p>93,310 of 307,800 blocks are entirely zero, and block 0 is entirely zero. That
+last is worth noting for whoever writes the allocator: whatever block 0 is for on
+this structure, it is not in use here.</p>
+<h3 id="2-5-directory-shaped-data-exists-where-expected">2.5 Directory-shaped data exists where expected</h3>
+<p>Blocks sampled in the low 300s contain SIXBIT name/extension word pairs —
+<code>SYSDPY</code>/<code>EXE%5&gt;</code>, <code>NETLDR</code>/<code>SFD&quot; Q</code> — and the <code>.SFD</code> extension confirms that
+sub-file directories are present on this structure. No entry layout is claimed
+from that; it is evidence that the directories are there to be read.</p>
+<hr />
+<h2 id="3-sourced">3. Sourced</h2>
+<p>The list that used to live here — HOM layout, RIB, SAT, MFD/UFD, SFD nesting,
+cluster size, version drift — has a primary source: <strong><code>COMMOD.MAC</code> from the
+TOPS-10 7.04 monitor</strong>, which defines every on-disk word offset as a commented
+assembler symbol.</p>
+<p><a href="../sources/index.html"><strong>sources.md</strong></a> is the citation record: which tape, which version,
+what each section says, and — for every field — whether it has been checked
+against the reference structure. In brief, now established there:</p>
+<ul>
+<li>the <strong>HOM block</strong> layout, field by field, with two independent arithmetic
+confirmations against this image;</li>
+<li>the <strong>retrieval pointer</strong> format, which is not fixed by the monitor but written
+into the HOM block per structure as three byte pointers — here 12-bit cluster
+count, 9-bit checksum, 15-bit cluster address, tiling the word exactly;</li>
+<li>the <strong>RIB</strong> header, verified by following the HOM block's own pointers to
+<code>SAT.SYS</code> and to the MFD and finding both decode as the source predicts;</li>
+<li><strong>directory entries</strong> as name/extension word pairs, the MFD having the same
+format as a UFD, and the compressed file pointer that is <em>not</em> a block number;</li>
+<li><strong><code>BLKSIZ</code> = 128 words</strong>, <strong><code>MAXLVL</code> = 5</strong> nested SFDs, <strong>one SAT bit per
+cluster</strong> — and on this structure a cluster is 10 blocks;</li>
+<li><strong>version drift</strong>: every <code>HOM</code> symbol in monitor 6.03 has the same offset in
+7.04, the changes being purely additive. Measured by diff, not assumed.</li>
+</ul>
+<p>Still genuinely open — see <a href="../sources/index.html">sources §6</a> — are the on-disk SAT block
+header, the RIB tail and multi-RIB chaining, the same version diff for the RIB /
+SAT / UFD sections, and 5.x.</p>
+<p><strong>The rule is unchanged.</strong> None of this is in code yet. When the header is
+written it carries a citation per constant, and a field that has been read in a
+source but not yet seen on a real structure says so.</p>
+<hr />
+<h2 id="4-structural-consequences-already-decided">4. Structural consequences already decided</h2>
+<p>Three of the differences from a Unix filesystem are deep enough to shape the
+architecture, and are settled even though the details above are not. They are
+argued in <a href="../design/index.html">design</a>; in brief:</p>
+<ul>
+<li>
+<p><strong>Free space is a bitmap, not a chained list.</strong> Freeing a block does not
+overwrite it with chain data, so recovery of deleted files is genuinely
+feasible here and worth designing for rather than retrofitting. The checker's
+job becomes &quot;compare a computed bitmap against the stored SAT&quot; rather than
+&quot;prove a chain partitions the disk into three sets&quot;.</p>
+</li>
+<li>
+<p><strong>Directories are a two-level PPN scheme</strong>, not a general tree: <code>[p,pn]</code> plus a
+name, with SFDs as a bounded extension. There is no <code>namei</code> walking arbitrary
+depth. The recursive-walker cycle guards that s5fs needed may be unnecessary —
+<strong>but verify that before omitting them.</strong> s5fs learned it the hard way: four
+commands segfaulted on a cyclic image, and <code>fsck -p</code> could <em>create</em> the cycle.</p>
+</li>
+<li>
+<p><strong>File identity is <code>name.ext</code> in SIXBIT</strong> — six plus three characters. Refuse a
+name the format cannot represent; never truncate one. Silent truncation in
+s5fs produced duplicate directory entries on an image its own checker called
+clean.</p>
+</li>
+<li>
+<p><strong>Hard links have no obvious analogue</strong>, because no RIB is shared the way a
+Unix inode is. What <code>.SFD</code> and multiple directory entries actually imply needs
+checking before any link counting is designed.</p>
+</li>
+</ul>
+
+        </div>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <p>© 2026 Nicholas J. Kisseberth · <a href="../index.html">t10fs</a> · <a href="https://github.com/nyxcraft/t10fs">License</a></p>
+      <p class="site-footer__attr">Software Architecture, Design &amp; Engineering by Nicholas J. Kisseberth.</p>
+    </footer>
+  </div>
+
+  <script>
+  // Section viewer: split the page into one panel per H2 and show one at a time, driven by the
+  // left-rail "On this page" links (and any in-prose # link). Degrades to the full page when
+  // JavaScript is off -- the panels are only hidden once .js-sections is set here.
+  (function () {
+    var prose = document.querySelector('.prose');
+    if (!prose) return;
+    var navLinks = Array.prototype.slice.call(document.querySelectorAll('.section-nav a[href^="#"]'));
+
+    var kids = Array.prototype.slice.call(prose.childNodes);
+    var groups = [], preface = [], cur = null;
+    kids.forEach(function (n) {
+      if (n.nodeType === 1 && n.tagName === 'H2') { cur = { id: n.id, nodes: [n] }; groups.push(cur); }
+      else if (cur) { cur.nodes.push(n); }
+      else { preface.push(n); }
+    });
+    if (!groups.length) return;                 // no H2s -> leave the page as one scroll
+    groups[0].nodes = preface.concat(groups[0].nodes);
+
+    prose.innerHTML = '';
+    prose.classList.add('js-sections');
+    var anchorToSection = {};
+    var sections = groups.map(function (g) {
+      var s = document.createElement('section');
+      s.className = 'doc-section';
+      g.nodes.forEach(function (n) { s.appendChild(n); });
+      prose.appendChild(s);
+      Array.prototype.forEach.call(s.querySelectorAll('[id]'), function (el) { anchorToSection[el.id] = s; });
+      if (g.id) anchorToSection[g.id] = s;
+      return s;
+    });
+
+    function activate(anchor, scroll) {
+      var target = anchorToSection[anchor] || sections[0];
+      sections.forEach(function (s) { s.classList.toggle('is-active', s === target); });
+      navLinks.forEach(function (a) {
+        var id = decodeURIComponent(a.getAttribute('href').slice(1));
+        a.classList.toggle('is-active', anchorToSection[id] === target);
+      });
+      if (scroll) {
+        var el = (anchor && document.getElementById(anchor)) || target;
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
+    }
+    function fromHash(scroll) { activate(decodeURIComponent((location.hash || '').slice(1)), scroll); }
+
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+      if (!a) return;
+      var id = decodeURIComponent(a.getAttribute('href').slice(1));
+      if (anchorToSection[id]) activate(id, true);
+    });
+    window.addEventListener('hashchange', function () { fromHash(true); });
+    fromHash(false);
+  })();
+  </script>
+</body>
+</html>
